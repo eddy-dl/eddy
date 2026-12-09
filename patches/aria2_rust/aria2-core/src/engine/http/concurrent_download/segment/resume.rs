@@ -96,7 +96,11 @@ pub(super) async fn prepare(
         .unwrap_or(0);
     let completed_bytes = if let Some(control_file) = ctrl_file.as_ref() {
         // completed_length counts in-flight bytes too, so it is no prefix
-        // once there are pieces.
+        // once there are pieces. A split checkpoint with neither done
+        // pieces nor in-flight pieces has no trustworthy prefix either:
+        // its completed_length is a sum of partial ranges from elsewhere
+        // in the file. Only a sequential checkpoint's completed_length
+        // (or a checkpoint-free file's length) is a prefix.
         if compatible_control_file.is_some()
             && (control_file.completed_pieces() > 0 || !control_file.in_flight_pieces().is_empty())
         {
@@ -109,7 +113,9 @@ pub(super) async fn prepare(
                 );
             }
             restored
-        } else if compatible_control_file.is_some() || can_restore_prefix {
+        } else if can_restore_prefix
+            && (compatible_control_file.is_none() || is_sequential_checkpoint(control_file, total_length))
+        {
             manager.restore_completed_prefix(persisted_prefix)
         } else {
             0

@@ -4,8 +4,10 @@
 // struck out in red, to be saved again or removed.
 
 import { ThemeSettings } from "../themes/theme.slint";
+import { ListView } from "std-widgets.slint";
 import { AppSettings } from "../globals/AppSettings.slint";
 import { HoldTouchArea, HintBubble } from "HoldHint.slint";
+import { SearchBar } from "SearchBar.slint";
 import { DragHandle } from "DragHandle.slint";
 import { Chip, SectionLabel } from "Chips.slint";
 import { TapToDismissArea } from "AnimatedPopup.slint";
@@ -57,7 +59,10 @@ component BookCard inherits Rectangle {
     callback save_again();
     callback remove();
 
-    height: Math.max(92px, row.preferred-height);
+    // Fixed, so the page's ListView can virtualize (it scrolls by
+    // delegate heights): tall enough for every line the card can show
+    // (title, author, site/count, missing parts), the rest centered.
+    height: 106px;
     border-radius: 12px;
     background: ta.pressed ? ThemeSettings.surface.darker(0.08) : ThemeSettings.surface;
     animate background { duration: ta.pressed ? 150ms : ThemeSettings.fade; easing: ease-in-out; }
@@ -308,6 +313,10 @@ export component BooksPage inherits Rectangle {
     in property <length> safe_area_right;
     in property <length> safe_area_bottom;
     callback back_pressed();
+    // Put the focus back on the app's back scope (the search bar took
+    // it): without this, Back no longer reaches the app while the
+    // page's search has been opened.
+    callback refocus_back();
     // What a book's buttons do to its download (`id`), as on its card.
     callback open(int);
     callback update(int);
@@ -319,6 +328,29 @@ export component BooksPage inherits Rectangle {
     changed sort_open => {
         if (self.sort_open) {
             sort_sheet.reset_drag();
+        }
+    }
+    // The page's search (Library.search is what's typed): Back closes it
+    // first, then the page.
+    in-out property <bool> search_open: false;
+    private property <string> search_text;
+    // The bar takes the focus when it's opened, not when it comes back.
+    private property <bool> search_fresh: false;
+
+    function open_search() {
+        root.search_fresh = true;
+        root.search_open = true;
+    }
+    public function close_search() {
+        root.search_open = false;
+        root.search_text = "";
+        Library.search = "";
+        Library.search_changed();
+        root.refocus_back();
+    }
+    changed search_open => {
+        if (!self.search_open) {
+            root.search_fresh = false;
         }
     }
 
@@ -337,10 +369,29 @@ export component BooksPage inherits Rectangle {
         // Top bar, as Settings has it: back, the title, then sort; on iOS
         // an accent chevron and "Back", the title centred, as iOS's own.
         Rectangle {
-            height: 40px;
+            height: root.search_open ? 48px : 40px;
             vertical-stretch: 0;
 
-            if !AppSettings.ios: HorizontalLayout {
+            // Searching: the bar in place of the title row, as on the
+            // download lists' header.
+            if root.search_open: SearchBar {
+                width: 100%;
+                height: 48px;
+                text <=> root.search_text;
+                autofocus: root.search_fresh;
+                fill: ThemeSettings.surface;
+                placeholder-text: @tr("Search books");
+                for-lists: false;
+                show-links-toggle: false;
+                edited(q) => {
+                    Library.search = q;
+                    Library.search_changed();
+                }
+                parked => { root.refocus_back(); }
+                close => { root.close_search(); }
+            }
+
+            if !root.search_open && !AppSettings.ios: HorizontalLayout {
                 spacing: 12px;
                 padding-left: 4px;
                 padding-right: 4px;
@@ -375,6 +426,50 @@ export component BooksPage inherits Rectangle {
                     horizontal-stretch: 1;
                 }
 
+                // Update all: check every book for new chapters.
+                if Library.books.length > 0: Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: update_ta.pressed ? ThemeSettings.text_color.transparentize(88%)
+                        : update_ta.has-hover ? ThemeSettings.hover_color : transparent;
+
+                    Image {
+                        source: @image-url("../icons/rounded/refresh.svg");
+                        width: 24px;
+                        height: 24px;
+                        colorize: ThemeSettings.text_color.transparentize(25%);
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    update_ta := TouchArea {
+                        clicked => { Library.update_all(); }
+                    }
+                }
+
+                // Search: an icon button beside Sort.
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: search_ta.pressed ? ThemeSettings.text_color.transparentize(88%)
+                        : search_ta.has-hover ? ThemeSettings.hover_color : transparent;
+
+                    Image {
+                        source: @image-url("../icons/rounded/search.svg");
+                        width: 24px;
+                        height: 24px;
+                        colorize: ThemeSettings.text_color.transparentize(25%);
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    search_ta := TouchArea {
+                        clicked => { root.open_search(); }
+                    }
+                }
+
                 // Sort: an icon button at the bar's end.
                 Rectangle {
                     width: 40px;
@@ -399,7 +494,7 @@ export component BooksPage inherits Rectangle {
             }
 
 
-            if AppSettings.ios: Rectangle {
+            if !root.search_open && AppSettings.ios: Rectangle {
                 ios_back_ta := TouchArea {
                     x: 0px;
                     width: ios_back.preferred-width + 8px;
@@ -435,6 +530,38 @@ export component BooksPage inherits Rectangle {
                     color: ThemeSettings.text_color;
                     vertical-alignment: center;
                 }
+                // Update all, in the accent, beside Search.
+                if Library.books.length > 0: Rectangle {
+                    x: parent.width - 120px;
+                    width: 40px;
+                    height: 100%;
+
+                    ios_update_ta := TouchArea {
+                        clicked => { Library.update_all(); }
+                    }
+                    Image {
+                        x: 8px;
+                        y: (parent.height - self.height) / 2;
+                        width: 24px;
+                        height: 24px;
+                        source: @image-url("../icons/rounded/refresh.svg");
+                        colorize: ThemeSettings.primary_accent.transparentize(ios_update_ta.pressed ? 60% : 0%);
+                    }
+                }
+                // Search, in the accent, beside Sort.
+                ios_search_ta := TouchArea {
+                    x: parent.width - 80px;
+                    width: 40px;
+                    clicked => { root.open_search(); }
+                }
+                Image {
+                    x: parent.width - 72px;
+                    y: (parent.height - self.height) / 2;
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("../icons/rounded/search.svg");
+                    colorize: ThemeSettings.primary_accent.transparentize(ios_search_ta.pressed ? 60% : 0%);
+                }
                 // Sort, in the accent, as iOS's bar buttons are.
                 ios_sort_ta := TouchArea {
                     x: parent.width - self.width;
@@ -455,19 +582,23 @@ export component BooksPage inherits Rectangle {
         Rectangle {
             vertical-stretch: 1;
 
-            Flickable {
+            // Virtualized: only the cards on screen (and a few past the
+            // edges) are made; the rest appear as they're scrolled to,
+            // instead of every book's card existing all the time. The
+            // delegates carry the list's old padding: 8px above the
+            // first card, 8px between cards, the safe area below the last.
+            ListView {
                 width: 100%;
                 height: 100%;
-                content-height: list.preferred-height;
 
-                list := VerticalLayout {
-                    padding-left: 4px;
-                    padding-right: 4px;
-                    padding-top: 8px;
-                    padding-bottom: Math.max(16px, root.safe_area_bottom);
-                    spacing: 8px;
+                for book[i] in Library.books: Rectangle {
+                    height: (i == 0 ? 8px : 4px) + 106px + 4px
+                        + (i == Library.books.length - 1 ? Math.max(16px, root.safe_area_bottom) - 4px : 0px);
 
-                    for book in Library.books: BookCard {
+                    BookCard {
+                        x: 4px;
+                        y: i == 0 ? 8px : 4px;
+                        width: parent.width - 8px;
                         book: book;
                         open => { root.open(book.download_id); }
                         update => { root.update(book.download_id); }
@@ -478,9 +609,10 @@ export component BooksPage inherits Rectangle {
                 }
             }
 
-            // The last one removed while the page is open.
+            // The last one removed while the page is open; or a search
+            // that finds nothing.
             if Library.books.length == 0: Text {
-                text: @tr("No books yet");
+                text: Library.search != "" ? @tr("No matches") : @tr("No books yet");
                 color: ThemeSettings.text_color.transparentize(35%);
                 font-size: 14px;
                 horizontal-alignment: center;

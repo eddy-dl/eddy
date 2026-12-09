@@ -14,6 +14,7 @@ use crate::filesystem::disk_writer::SeekableDiskWriter;
 use crate::filesystem::resume_helper::ResumeState;
 use crate::util::rwlock_ext::RwLockRecover;
 
+use super::segment::{WrittenPrefixes, drain_write_chunks, record_in_flight};
 use super::{ConcurrentDownloadResult, ConcurrentDownloader, flush_requested_control_file};
 
 mod finalize;
@@ -82,13 +83,18 @@ pub async fn execute_with_coordinator(
         fixed_piece_size,
         &coordinator,
     );
+    // Chunks handed to the writer per piece, so a checkpoint saved on
+    // cancel/error keeps the progress of ranges still downloading as
+    // in-flight pieces (as the single-mirror loop does) instead of
+    // presenting their credited bytes as a completed prefix.
+    let mut written = WrittenPrefixes::new(u32::try_from(fixed_piece_size).unwrap_or(u32::MAX));
     while coordinator.has_pending_segments() || !coordinator.is_complete() {
         let lifecycle_changed = lifecycle_notify.notified();
         tokio::pin!(lifecycle_changed);
         lifecycle_changed.as_mut().enable();
 
         if let Err(error) = dl.check_cancelled() {
-            super::segment::cancel_and_persist(
+            super::segment::cancel_and_persist_segments(
                 executor,
                 &mut write_rx,
                 &mut writer,
@@ -96,6 +102,7 @@ pub async fn execute_with_coordinator(
                 dl.global_limiter.as_ref(),
                 &mut ctrl_file,
                 coordinator.completed_bytes(),
+                Some((coordinator.segment_manager(), &mut written)),
             )
             .await?;
             return Err(error);
@@ -164,6 +171,7 @@ pub async fn execute_with_coordinator(
             };
 
             connection_guard.set(executor.in_flight());
+            written.start(offset);
             active.insert(seg_idx, (mirror_idx, length, Instant::now(), task_id));
             segment_progress.insert(seg_idx, progress);
             tracing::debug!(
@@ -175,20 +183,15 @@ pub async fn execute_with_coordinator(
             );
         }
 
-        while let Ok(WriteChunk { offset, data }) = write_rx.try_recv() {
-            super::acquire_download_tokens(
-                limiter.as_ref(),
-                dl.global_limiter.as_ref(),
-                data.len(),
-            )
-            .await;
-            writer.write_bytes_at(offset, data).await.map_err(|e| {
-                Aria2Error::Fatal(crate::error::FatalError::Config(format!(
-                    "Write failed: {}",
-                    e
-                )))
-            })?;
-        }
+        drain_write_chunks(
+            &mut write_rx,
+            &mut writer,
+            limiter.as_ref(),
+            dl.global_limiter.as_ref(),
+            Some(&mut written),
+            "",
+        )
+        .await?;
         flush_requested_control_file(
             dl,
             &mut writer,
@@ -207,11 +210,35 @@ pub async fn execute_with_coordinator(
                 .filter_map(|c| c.cooldown_remaining())
                 .max()
             {
-                dl.wait_for_retry(wait).await?;
+                if let Err(error) = dl.wait_for_retry(wait).await {
+                    super::segment::cancel_and_persist_segments(
+                        executor,
+                        &mut write_rx,
+                        &mut writer,
+                        limiter.as_ref(),
+                        dl.global_limiter.as_ref(),
+                        &mut ctrl_file,
+                        coordinator.completed_bytes(),
+                        Some((coordinator.segment_manager(), &mut written)),
+                    )
+                    .await?;
+                    return Err(error);
+                }
                 continue;
             }
             if coordinator.has_failed_segments() {
                 tracing::error!("Permanently failed download segments exist");
+                super::segment::cancel_and_persist_segments(
+                    executor,
+                    &mut write_rx,
+                    &mut writer,
+                    limiter.as_ref(),
+                    dl.global_limiter.as_ref(),
+                    &mut ctrl_file,
+                    coordinator.completed_bytes(),
+                    Some((coordinator.segment_manager(), &mut written)),
+                )
+                .await?;
                 return Err(Aria2Error::Recoverable(
                     RecoverableError::TemporaryNetworkFailure {
                         message: "Some download segments permanently failed".into(),
@@ -224,6 +251,17 @@ pub async fn execute_with_coordinator(
                 } else {
                     "HTTP segment download has no available mirrors"
                 };
+                super::segment::cancel_and_persist_segments(
+                    executor,
+                    &mut write_rx,
+                    &mut writer,
+                    limiter.as_ref(),
+                    dl.global_limiter.as_ref(),
+                    &mut ctrl_file,
+                    coordinator.completed_bytes(),
+                    Some((coordinator.segment_manager(), &mut written)),
+                )
+                .await?;
                 return Err(Aria2Error::Recoverable(
                     RecoverableError::TemporaryNetworkFailure {
                         message: message.into(),
@@ -279,6 +317,17 @@ pub async fn execute_with_coordinator(
                             bytes_downloaded,
                             speed,
                         ) else {
+                            super::segment::cancel_and_persist_segments(
+                                executor,
+                                &mut write_rx,
+                                &mut writer,
+                                limiter.as_ref(),
+                                dl.global_limiter.as_ref(),
+                                &mut ctrl_file,
+                                coordinator.completed_bytes(),
+                                Some((coordinator.segment_manager(), &mut written)),
+                            )
+                            .await?;
                             return Err(Aria2Error::Fatal(crate::error::FatalError::Config(
                                 format!("Segment {} completed with invalid length {}", seg_idx, bytes_downloaded),
                             )));
@@ -295,7 +344,26 @@ pub async fn execute_with_coordinator(
                             ctrl_bytes_since_save =
                                 ctrl_bytes_since_save.saturating_add(bytes_downloaded);
                             if ctrl_bytes_since_save >= ctrl_save_interval {
-                                control_file.update_completed_length(coordinator.completed_bytes());
+                                // Drain and flush first: the checkpoint must
+                                // not claim bytes still in the write channel
+                                // or cache, and partial ranges are recorded
+                                // as in-flight pieces (recount), not summed
+                                // into completed_length as a prefix.
+                                drain_write_chunks(
+                                    &mut write_rx,
+                                    &mut writer,
+                                    limiter.as_ref(),
+                                    dl.global_limiter.as_ref(),
+                                    Some(&mut written),
+                                    "",
+                                )
+                                .await?;
+                                writer.flush().await.map_err(|error| {
+                                    Aria2Error::FileIo(format!(
+                                        "Flush before checkpoint failed: {error}"
+                                    ))
+                                })?;
+                                record_in_flight(control_file, coordinator.segment_manager(), &written);
                                 if let Err(error) = control_file.save().await {
                                     tracing::warn!(%error, "Failed to save multi-mirror control file");
                                 }
@@ -353,6 +421,17 @@ pub async fn execute_with_coordinator(
                             });
                         if range_size_rejection_handled {
                             if !coordinator.requeue_segment(seg_idx) {
+                                super::segment::cancel_and_persist_segments(
+                                    executor,
+                                    &mut write_rx,
+                                    &mut writer,
+                                    limiter.as_ref(),
+                                    dl.global_limiter.as_ref(),
+                                    &mut ctrl_file,
+                                    coordinator.completed_bytes(),
+                                    Some((coordinator.segment_manager(), &mut written)),
+                                )
+                                .await?;
                                 return Err(Aria2Error::Fatal(crate::error::FatalError::Config(
                                     format!(
                                         "Multi-mirror scheduler could not requeue size-rejected parent {seg_idx}"
@@ -369,7 +448,7 @@ pub async fn execute_with_coordinator(
                             &e,
                             Aria2Error::Recoverable(RecoverableError::MaxFileNotFound)
                         ) {
-                            super::segment::cancel_and_persist(
+                            super::segment::cancel_and_persist_segments(
                                 executor,
                                 &mut write_rx,
                                 &mut writer,
@@ -377,6 +456,7 @@ pub async fn execute_with_coordinator(
                                 dl.global_limiter.as_ref(),
                                 &mut ctrl_file,
                                 coordinator.completed_bytes(),
+                                Some((coordinator.segment_manager(), &mut written)),
                             )
                             .await?;
                             return Err(e);
@@ -425,7 +505,7 @@ pub async fn execute_with_coordinator(
                                     .on_terminal_segment_failed(seg_idx, error_code)
                                     .is_some();
                             if !failed_over {
-                                super::segment::cancel_and_persist(
+                                super::segment::cancel_and_persist_segments(
                                     executor,
                                     &mut write_rx,
                                     &mut writer,
@@ -433,6 +513,7 @@ pub async fn execute_with_coordinator(
                                     dl.global_limiter.as_ref(),
                                     &mut ctrl_file,
                                     coordinator.completed_bytes(),
+                                    Some((coordinator.segment_manager(), &mut written)),
                                 )
                                 .await?;
                                 return Err(e);
@@ -475,12 +556,14 @@ pub async fn execute_with_coordinator(
                     data.len(),
                 )
                 .await;
+                let chunk_len = data.len();
                 writer.write_bytes_at(offset, data).await.map_err(|e| {
                     Aria2Error::Fatal(crate::error::FatalError::Config(format!(
                         "Write failed: {}",
                         e
                     )))
                 })?;
+                written.record(offset, chunk_len);
                 flush_requested_control_file(
                     dl,
                     &mut writer,
@@ -498,7 +581,7 @@ pub async fn execute_with_coordinator(
                 )
                 .await?;
                 if let Err(error) = dl.check_cancelled() {
-                    super::segment::cancel_and_persist(
+                    super::segment::cancel_and_persist_segments(
                         executor,
                         &mut write_rx,
                         &mut writer,
@@ -506,6 +589,7 @@ pub async fn execute_with_coordinator(
                         dl.global_limiter.as_ref(),
                         &mut ctrl_file,
                         coordinator.completed_bytes(),
+                        Some((coordinator.segment_manager(), &mut written)),
                     )
                     .await?;
                     return Err(error);
@@ -608,6 +692,7 @@ pub async fn execute_with_coordinator(
         &mut ctrl_file,
         &ctrl_path,
         &progress_tracker,
+        &mut written,
     )
     .await
 }

@@ -35,8 +35,12 @@ fn main() {
 
     #[cfg(target_os = "windows")]
     {
+        // The manifest declares PerMonitorV2 DPI awareness: without it
+        // Windows virtualizes the process at 96 DPI and stretches the
+        // window (blurry/pixelated at any higher display scaling).
         let _ = winres::WindowsResource::new()
             .set_icon("ui/icons/logo.ico")
+            .set_manifest_file("platforms/windows/eddy.manifest")
             .compile();
     }
 }

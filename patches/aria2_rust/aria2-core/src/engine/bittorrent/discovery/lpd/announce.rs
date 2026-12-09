@@ -29,8 +29,11 @@ use super::discovery::parse_lpd_announcement;
 /// `LpdAnnouncer` uses `UdpSocket` which is `Send + Sync`. However, concurrent
 /// send/recv calls may need external synchronization for correctness.
 pub struct LpdAnnouncer {
-    /// Bound UDP socket for multicast I/O
-    socket: UdpSocket,
+    /// Bound UDP socket for multicast I/O; None when disabled (created by
+    /// [`LpdAnnouncer::disabled`] because no socket could be made: no
+    /// network, multicast unavailable, ...). LPD is only peer discovery on
+    /// the LAN, so that must never be fatal to the download engine.
+    socket: Option<UdpSocket>,
     /// The multicast address we send to / receive from
     multicast_addr: SocketAddr,
     /// Whether announcing is enabled
@@ -128,12 +131,29 @@ impl LpdAnnouncer {
         );
 
         Ok(Self {
-            socket,
+            socket: Some(socket),
             multicast_addr,
             enabled: true,
             interface,
             announce_interval: Duration::from_secs(announce_interval_secs),
         })
+    }
+
+    /// An announcer with no socket and announcing off: what
+    /// `LpdManager::new` falls back to when the multicast socket can't be
+    /// created (the device is offline, multicast is unavailable, ...).
+    /// `announce` is a no-op and `receive_announcements` returns nothing.
+    pub fn disabled(announce_interval_secs: u64) -> Self {
+        let multicast_ip: Ipv4Addr = constants::LPD_MULTICAST_ADDRESS
+            .parse()
+            .unwrap_or(Ipv4Addr::new(239, 192, 152, 143));
+        Self {
+            socket: None,
+            multicast_addr: SocketAddr::new(IpAddr::V4(multicast_ip), constants::LPD_PORT),
+            enabled: false,
+            interface: None,
+            announce_interval: Duration::from_secs(announce_interval_secs),
+        }
     }
 
     /// Disable announcing (for testing or when BT is disabled)
@@ -158,9 +178,12 @@ impl LpdAnnouncer {
 
     /// Get the local bind address
     pub fn local_addr(&self) -> Result<SocketAddr, String> {
-        self.socket
-            .local_addr()
-            .map_err(|e| format!("Failed to get local address: {}", e))
+        match &self.socket {
+            Some(socket) => socket
+                .local_addr()
+                .map_err(|e| format!("Failed to get local address: {}", e)),
+            None => Err("LPD announcer is disabled (no socket)".to_string()),
+        }
     }
 
     /// Return the configured multicast interface, if one was selected.
@@ -199,6 +222,9 @@ impl LpdAnnouncer {
         if !self.enabled {
             return Ok(()); // Silently succeed when disabled
         }
+        let Some(socket) = &self.socket else {
+            return Ok(()); // No socket (disabled): nothing to announce on.
+        };
 
         // Validate info hash format (should be 40 hex chars)
         if info_hash.len() != 40 || !info_hash.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -224,7 +250,7 @@ impl LpdAnnouncer {
             "Sending BEP14 LPD announcement"
         );
 
-        self.socket
+        socket
             .send_to(msg.as_bytes(), self.multicast_addr)
             .map_err(|e| format!("LPD announce send failed: {}", e))?;
 
@@ -248,9 +274,18 @@ impl LpdAnnouncer {
         let mut peers = Vec::new();
         let mut seen: HashSet<(Arc<str>, IpAddr)> = HashSet::new();
 
-        self.socket
-            .set_read_timeout(Some(timeout))
-            .expect("set_read_timeout should not fail");
+        // Disabled (no socket to receive on): nothing will ever arrive.
+        let Some(socket) = &self.socket else {
+            return peers;
+        };
+        if !self.enabled {
+            return peers;
+        }
+
+        if let Err(e) = socket.set_read_timeout(Some(timeout)) {
+            warn!(error = %e, "LPD set_read_timeout failed");
+            return peers;
+        }
 
         let deadline = Instant::now() + timeout;
 
@@ -260,7 +295,7 @@ impl LpdAnnouncer {
                 break;
             }
 
-            match self.socket.recv_from(&mut buf) {
+            match socket.recv_from(&mut buf) {
                 Ok((len, src_addr)) => {
                     if len == 0 {
                         continue;

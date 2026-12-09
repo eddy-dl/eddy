@@ -90,6 +90,42 @@ dropped into the gap fallback on the phone).
   speed-test mirror, no Retry-After) otherwise failed a resumed download
   at once.
 
+## Multi-mirror checkpoints, gap responses, and short bodies
+
+The flush-and-record treatment above was applied to the single-mirror
+concurrent loop; the multi-mirror pipeline never got it. Its periodic
+checkpoint saved the credited bytes as `completed_length` without
+draining or flushing the write cache, its bare error returns saved
+nothing at all, and a resume read that `completed_length` back as a
+prefix — marking pieces done whose bytes were still in RAM (or never
+written): the file that came out had zero holes where the server had
+answered. The pipeline now drains, flushes and records in-flight pieces
+before every save (periodic, cancel, and every bare return), and both
+resume paths refuse a split checkpoint with no done or in-flight pieces
+as a prefix. The same credit-sum was stored by the requested-save path;
+it recounts now.
+
+In the gap fallback (which runs after a concurrent attempt fails):
+
+- A 200 answer to a gap's Range request was accepted (`is_success`):
+  the whole file was written shifted at the gap, overwriting completed
+  ranges. Only 206 is accepted now, a present Content-Range must cover
+  exactly the gap, and no chunk may write past the gap's end.
+- A settled gap without a checkpoint was zero-filled over the bytes
+  just downloaded, and a completed gap was handed to the retry without
+  being flushed, so its bytes died with the writer's cache. Settling
+  always flushes (and records, when there's a checkpoint) and only a
+  settled gap is reported completed; unrecorded bytes are re-fetched.
+
+`resume_state_after_failed_request` truncated the data file to a split
+checkpoint's `completed_length` (a sum, not a prefix), destroying
+finished pieces past the leading run. It now leaves a split
+checkpoint's file alone. A sequential stream that ends cleanly but
+short of its announced length was declared complete and its checkpoint
+deleted; it now checkpoints and fails the attempt. Completed concurrent
+and gap downloads truncate any tail a longer earlier version of the
+file left past the total.
+
 ## Starting a torrent again
 
 Eddy starts a torrent again to change its options, to pick other files
@@ -139,6 +175,18 @@ Test: `test_e2e_engine_unpause_before_task_stops_runs_as_active`
 
 Upstream issue: <https://github.com/balovess/aria2_rust/issues/90>. Drop this
 change once a fix is released.
+
+## LPD with no network
+
+`LpdManager::new` joins the LPD multicast group; with data off (or no
+usable interface) that fails, and the old fallback created the same
+socket again and panicked ("Fatal: cannot create LPD announcer") when
+it failed too — taking the engine, and with `panic = "abort"` the app,
+down on open whenever downloads were restored. The fallback is now a
+disabled `LpdAnnouncer` (no socket: announcing is a no-op, receiving
+returns nothing, and the manager's runtime-start paths already skip a
+disabled announcer), and `receive_announcements` no longer expects
+`set_read_timeout` to succeed.
 
 ## iOS
 

@@ -226,9 +226,27 @@ impl SequentialDownloader {
             }
         }
 
-        writer.finalize().await.map_err(|error| {
-            Aria2Error::FileIo(format!("Failed to finalize downloaded file: {error}"))
-        })?;
+        // A stream that ends cleanly but short of the announced length is
+        // not a completed download: checkpoint what was written and fail
+        // the attempt, or the missing tail would be deleted with the
+        // checkpoint and the file presented as whole.
+        if actual_total > 0 && completed_bytes != actual_total {
+            finalize_cancelled_download(&mut writer, &mut ctrl_file, completed_bytes).await;
+            return Err(Aria2Error::Recoverable(
+                RecoverableError::TemporaryNetworkFailure {
+                    message: format!(
+                        "Stream ended early: expected {actual_total} bytes, got {completed_bytes}"
+                    ),
+                },
+            ));
+        }
+
+        if let Err(error) = writer.finalize().await {
+            finalize_cancelled_download(&mut writer, &mut ctrl_file, completed_bytes).await;
+            return Err(Aria2Error::FileIo(format!(
+                "Failed to finalize downloaded file: {error}"
+            )));
+        }
 
         let final_speed = {
             let g = self.group.recover();

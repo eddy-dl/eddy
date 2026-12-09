@@ -65,6 +65,14 @@ pub fn remember(site: Site, id: &str, url: &str, title: &str, author: &str, chap
     remember_at(site, id, url, title, author, chapters, now());
 }
 
+/// Forgets a book's resolved cover (a new cover may have been kept):
+/// the next refresh resolves it again, thumbnails included.
+pub fn invalidate_cover(site: Site, id: &str) {
+    if let Ok(mut cache) = COVER_PATHS.lock() {
+        cache.remove(&(site, id.to_string()));
+    }
+}
+
 fn remember_at(site: Site, id: &str, url: &str, title: &str, author: &str, chapters: usize, added: u64) {
     with_books(|books| {
         let book = match books.iter_mut().find(|b| b.site == site && b.id == id) {
@@ -110,6 +118,33 @@ thread_local! {
     static COVERS: std::cell::RefCell<HashMap<(PathBuf, SystemTime), slint::Image>> = std::cell::RefCell::new(HashMap::new());
     /// Books whose file was looked in for a cover and author (once a run).
     static TRIED: std::cell::RefCell<std::collections::HashSet<String>> = std::cell::RefCell::new(std::collections::HashSet::new());
+    /// Books whose thumbnail was asked to be made (once a run).
+    static TRIED_THUMB: std::cell::RefCell<std::collections::HashSet<String>> = std::cell::RefCell::new(std::collections::HashSet::new());
+}
+
+/// Resolved cover files by book (`None` for a book with none kept), so a
+/// coverless book costs no filesystem stats on every refresh. Forgotten
+/// when a cover is kept again (`invalidate_cover`, from `keep_cover_as`).
+static COVER_PATHS: std::sync::LazyLock<Mutex<HashMap<(Site, String), Option<PathBuf>>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn cover_path(site: Site, id: &str) -> Option<PathBuf> {
+    let key = (site, id.to_string());
+    let mut cache = COVER_PATHS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(path) = cache.get(&key) {
+        return match path {
+            Some(path) if path.exists() => Some(path.clone()),
+            // Kept again under another type, or taken away: resolve anew.
+            _ => {
+                let resolved = crate::novels::cover_file(site, id);
+                cache.insert(key, resolved.clone());
+                resolved
+            }
+        };
+    }
+    let resolved = crate::novels::cover_file(site, id);
+    cache.insert(key, resolved.clone());
+    resolved
 }
 
 /// A book saved before its cover and author were kept: both from its EPUB
@@ -155,8 +190,22 @@ fn unescape(text: &str) -> String {
 }
 
 fn cover(site: Site, id: &str) -> slint::Image {
-    let Some(path) = crate::novels::cover_file(site, id) else {
+    let Some(path) = cover_path(site, id) else {
         return slint::Image::default();
+    };
+    // The thumbnail written beside the cover (see novels::make_cover_thumb)
+    // is what's shown: decoding and uploading the full cover for a 44px
+    // slot costs memory for every book on the page. Books saved before
+    // thumbnails existed get one made in the background, once.
+    let thumb = crate::novels::cover_thumb_file(site, id);
+    let path = if thumb.exists() {
+        thumb
+    } else {
+        if TRIED_THUMB.with(|t| t.borrow_mut().insert(key(site, id))) {
+            let id = id.to_string();
+            std::thread::spawn(move || crate::novels::make_cover_thumb(site, &id));
+        }
+        path
     };
     let written = std::fs::metadata(&path).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
     COVERS.with(|covers| {
@@ -218,96 +267,215 @@ pub fn install(ui: &DownloaderApp) {
             refresh(&ui);
         }
     });
+    let ui_weak = ui.as_weak();
+    library.on_search_changed(move || {
+        if let Some(ui) = ui_weak.upgrade() {
+            refresh(&ui);
+        }
+    });
+    library.on_update_all(|| crate::downloads::update_all_books());
     refresh(ui);
 }
 
+/// The search's words, lower case, as typed.
+fn search_words(ui: &DownloaderApp) -> Vec<String> {
+    ui.global::<Library>()
+        .get_search()
+        .to_lowercase()
+        .split_whitespace()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Whether a book's title, author or site has every word of the search.
+fn matches_search(book: &Book, words: &[String]) -> bool {
+    words.iter().all(|w| {
+        book.title.to_lowercase().contains(w.as_str())
+            || book.author.to_lowercase().contains(w.as_str())
+            || book.site.label().to_lowercase().contains(w.as_str())
+    })
+}
+
+/// Whether the page's model is out of date, without rebuilding the rows:
+/// the once-a-second lists refresh uses this to skip the Books page while
+/// it's hidden (its rows are rebuilt when it's shown, when a book is
+/// added or taken away, and when the search changes).
+pub fn stale(ui: &DownloaderApp) -> bool {
+    let words = search_words(ui);
+    let count = with_books(|books| books.iter().filter(|b| matches_search(b, &words)).count());
+    MODEL.with(|model| model.row_count() != count)
+}
+
+/// Two rows are the same when every field matches — except the cover,
+/// where two empty covers are the same too. (Slint's `Image` equality
+/// never reports two default images equal, so a coverless book made
+/// every row compare unequal and the whole page was rebuilt every
+/// second.)
+fn same_row(a: &BookRow, b: &BookRow) -> bool {
+    let same_cover = a.cover == b.cover
+        || (a.cover.size().width == 0 && b.cover.size().width == 0);
+    a.key == b.key
+        && a.title == b.title
+        && a.author == b.author
+        && a.size == b.size
+        && a.site == b.site
+        && a.chapters == b.chapters
+        && same_cover
+        && a.deleted == b.deleted
+        && a.download_id == b.download_id
+        && a.checking == b.checking
+        && a.missing_parts == b.missing_parts
+        && a.missing_count == b.missing_count
+}
+
 /// The page's rows, from the books and their downloads as they are now
-/// (with the lists, every second).
+/// (with the lists, every second — or on demand while the page is shown).
 pub fn refresh(ui: &DownloaderApp) {
     let downloads = crate::downloads::book_downloads();
+    // This book's downloads, by index into `downloads`, built once.
+    let mut by_book: HashMap<(Site, String), Vec<usize>> = HashMap::new();
+    for (i, d) in downloads.iter().enumerate() {
+        by_book.entry((d.site, d.book_id.clone())).or_default().push(i);
+    }
     // Saved before the page kept its own list.
+    let known: std::collections::HashSet<(Site, String)> =
+        with_books(|books| books.iter().map(|b| (b.site, b.id.clone())).collect());
     for d in &downloads {
-        if !with_books(|books| books.iter().any(|b| b.site == d.site && b.id == d.book_id)) {
+        if !known.contains(&(d.site, d.book_id.clone())) {
             let title = if d.named.is_empty() { &d.title } else { &d.named };
             remember_at(d.site, &d.book_id, &d.url, title, &d.author, d.chapters, d.ended);
         }
     }
     // Saved before covers and authors were kept: both from the book's file.
+    // Once per book (parts share one), and the once-a-run guard is checked
+    // before any filesystem work, so tried books cost nothing.
+    let mut looked: std::collections::HashSet<(Site, String)> = std::collections::HashSet::new();
     for d in &downloads {
         let Some(path) = &d.path else { continue };
-        let missing = crate::novels::cover_file(d.site, &d.book_id).is_none()
-            || with_books(|books| books.iter().any(|b| b.site == d.site && b.id == d.book_id && b.author.is_empty()));
-        if missing && !path.starts_with("content://") && TRIED.with(|t| t.borrow_mut().insert(key(d.site, &d.book_id))) {
+        if path.starts_with("content://") || !looked.insert((d.site, d.book_id.clone())) {
+            continue;
+        }
+        let wanted = key(d.site, &d.book_id);
+        if TRIED.with(|t| t.borrow().contains(&wanted)) {
+            continue;
+        }
+        let author_missing =
+            with_books(|books| books.iter().any(|b| b.site == d.site && b.id == d.book_id && b.author.is_empty()));
+        if (cover_path(d.site, &d.book_id).is_none() || author_missing)
+            && TRIED.with(|t| t.borrow_mut().insert(wanted))
+        {
             let (site, id, path) = (d.site, d.book_id.clone(), PathBuf::from(path));
             std::thread::spawn(move || from_epub(site, &id, &path));
         }
     }
-    // How far each got, kept for when its files are gone.
-    with_books(|books| {
+    // How far each got, kept for when its files are gone. The database
+    // writes happen after the list lock is let go.
+    let changed: Vec<Book> = with_books(|books| {
+        let mut changed = Vec::new();
         for book in books.iter_mut() {
-            let mine = downloads.iter().filter(|d| d.site == book.site && d.book_id == book.id);
-            let (last, parts) = mine.fold((book.last, book.parts), |(l, p), d| (l.max(d.last), p.max(d.part)));
+            let mine = by_book.get(&(book.site, book.id.clone()));
+            let (last, parts) = match mine {
+                Some(indices) => indices.iter().fold((book.last, book.parts), |(l, p), &i| {
+                    let d = &downloads[i];
+                    (l.max(d.last), p.max(d.part))
+                }),
+                None => (book.last, book.parts),
+            };
             if (last, parts) != (book.last, book.parts) {
                 (book.last, book.parts) = (last, parts);
-                store(book);
+                changed.push(book.clone());
             }
         }
+        changed
     });
+    for book in &changed {
+        store(book);
+    }
     let books = with_books(|books| books.clone());
-    // Each row with its size in bytes and when it was first saved, to sort by.
-    let mut rows: Vec<(BookRow, u64, u64)> = books
+    let library = ui.global::<Library>();
+    let sort = library.get_sort();
+    let ascending = library.get_ascending();
+    let words = search_words(ui);
+    // Each row with its size in bytes, when it was first saved (to sort
+    // by), and its title/author lowered once for the comparisons.
+    struct Row {
+        row: BookRow,
+        size: u64,
+        added: u64,
+        title: String,
+        author: String,
+    }
+    let mut rows: Vec<Row> = books
         .iter()
+        .filter(|book| matches_search(book, &words))
         .map(|book| {
-            let mine: Vec<_> = downloads.iter().filter(|d| d.site == book.site && d.book_id == book.id).collect();
+            let mine: Vec<&crate::downloads::BookDownload> = by_book
+                .get(&(book.site, book.id.clone()))
+                .map(|indices| indices.iter().map(|&i| &downloads[i]).collect())
+                .unwrap_or_default();
             // The buttons act on its first file (the latest, if saved twice).
             let target = mine.iter().filter(|d| d.first).max_by_key(|d| d.ended).or_else(|| mine.iter().max_by_key(|d| d.ended));
-            let row = BookRow {
-                key: key(book.site, &book.id).into(),
-                title: book.title.as_str().into(),
-                author: book.author.as_str().into(),
-                size: match mine.iter().map(|d| d.size).sum::<u64>() {
-                    0 => "".into(),
-                    n => crate::links::format_size(n).into(),
-                },
-                site: book.site.label().into(),
-                chapters: mine.iter().map(|d| d.chapters).max().unwrap_or(book.chapters) as i32,
-                cover: cover(book.site, &book.id),
-                deleted: mine.is_empty(),
-                // Parts whose files were deleted (while some are left).
-                missing_parts: if mine.is_empty() {
-                    "".into()
-                } else {
-                    (1..=book.parts).filter(|p| !mine.iter().any(|d| d.part == *p)).map(|p| p.to_string()).collect::<Vec<_>>().join(", ").into()
-                },
-                missing_count: if mine.is_empty() { 0 } else { (1..=book.parts).filter(|p| !mine.iter().any(|d| d.part == *p)).count() as i32 },
-                download_id: target.map_or(-1, |d| d.id as i32),
-                checking: mine.iter().any(|d| d.checking),
+            let size = mine.iter().map(|d| d.size).sum::<u64>();
+            // Parts whose files were deleted (while some are left), once.
+            let (missing_parts, missing_count) = if mine.is_empty() {
+                (String::new(), 0)
+            } else {
+                let present: std::collections::HashSet<usize> = mine.iter().map(|d| d.part).collect();
+                let missing: Vec<usize> = (1..=book.parts).filter(|p| !present.contains(p)).collect();
+                (missing.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", "), missing.len() as i32)
             };
-            (row, mine.iter().map(|d| d.size).sum(), book.added)
+            Row {
+                title: book.title.to_lowercase(),
+                author: book.author.to_lowercase(),
+                size,
+                added: book.added,
+                row: BookRow {
+                    key: key(book.site, &book.id).into(),
+                    title: book.title.as_str().into(),
+                    author: book.author.as_str().into(),
+                    size: if size == 0 { "".into() } else { crate::links::format_size(size).into() },
+                    site: book.site.label().into(),
+                    chapters: mine.iter().map(|d| d.chapters).max().unwrap_or(book.chapters) as i32,
+                    cover: cover(book.site, &book.id),
+                    deleted: mine.is_empty(),
+                    missing_parts: missing_parts.into(),
+                    missing_count,
+                    download_id: target.map_or(-1, |d| d.id as i32),
+                    checking: mine.iter().any(|d| d.checking),
+                },
+            }
         })
         .collect();
-    let library = ui.global::<Library>();
-    let lower = |s: &slint::SharedString| s.to_lowercase();
-    rows.sort_by(|(a, a_size, a_added), (b, b_size, b_added)| {
-        let order = match library.get_sort() {
-            BookSort::Title => lower(&a.title).cmp(&lower(&b.title)),
+    rows.sort_by(|a, b| {
+        let order = match sort {
+            BookSort::Title => a.title.cmp(&b.title),
             // Those with no author known last either way.
             BookSort::Author if a.author.is_empty() != b.author.is_empty() => {
                 return a.author.is_empty().cmp(&b.author.is_empty());
             }
-            BookSort::Author => lower(&a.author).cmp(&lower(&b.author)),
-            BookSort::Size => a_size.cmp(b_size),
-            BookSort::Chapters => a.chapters.cmp(&b.chapters),
-            _ => a_added.cmp(b_added),
+            BookSort::Author => a.author.cmp(&b.author),
+            BookSort::Size => a.size.cmp(&b.size),
+            BookSort::Chapters => a.row.chapters.cmp(&b.row.chapters),
+            _ => a.added.cmp(&b.added),
         }
         // Ties by title, A first.
-        .then_with(|| if library.get_ascending() { lower(&a.title).cmp(&lower(&b.title)) } else { lower(&b.title).cmp(&lower(&a.title)) });
-        if library.get_ascending() { order } else { order.reverse() }
+        .then_with(|| if ascending { a.title.cmp(&b.title) } else { b.title.cmp(&a.title) });
+        if ascending { order } else { order.reverse() }
     });
-    let rows: Vec<BookRow> = rows.into_iter().map(|(row, ..)| row).collect();
+    let rows: Vec<BookRow> = rows.into_iter().map(|r| r.row).collect();
     MODEL.with(|model| {
-        if model.row_count() != rows.len() || model.iter().zip(&rows).any(|(a, b)| a != *b) {
+        // Same books in the same order: change only the rows that differ,
+        // so one book's change doesn't recreate every book's card.
+        let same_books = model.row_count() == rows.len()
+            && model.iter().zip(&rows).all(|(a, b)| a.key == b.key);
+        if !same_books {
             model.set_vec(rows);
+            return;
+        }
+        for (i, row) in rows.into_iter().enumerate() {
+            if model.row_data(i).is_none_or(|current| !same_row(&current, &row)) {
+                model.set_row_data(i, row);
+            }
         }
     });
 }

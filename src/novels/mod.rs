@@ -38,7 +38,7 @@ fn contents_progress(read: u64, pages: u64) {
 }
 
 /// The reading sites Eddy knows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Site {
     RoyalRoad,
     Ao3,
@@ -251,9 +251,16 @@ fn cache_dir(book: &Book) -> PathBuf {
     book_dir(book.site, &book.id)
 }
 
+/// Eddy's own data folder, resolved once (the Books page asks for every
+/// book's cover folder on each refresh; on Android that's a JNI call).
+fn app_data_dir() -> std::path::PathBuf {
+    static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| std::path::PathBuf::from(crate::platform::get_app_data_dir())).clone()
+}
+
 /// A book's own folder: its chapter cache, images and cover.
 fn book_dir(site: Site, id: &str) -> PathBuf {
-    PathBuf::from(crate::platform::get_app_data_dir()).join("novels").join(site.key()).join(clean::safe_component(id))
+    app_data_dir().join("novels").join(site.key()).join(clean::safe_component(id))
 }
 
 /// Picture types a cover is kept as.
@@ -278,13 +285,51 @@ fn keep_cover(book: &Book, data: &[u8], content_type: &str) {
 }
 
 /// Keeps `data` as a book's cover, of type `ext` (one of COVER_TYPES).
+/// A small copy is kept beside it for the Books page (see below).
 pub fn keep_cover_as(site: Site, id: &str, data: &[u8], ext: &str) {
     let dir = book_dir(site, id);
     for old in COVER_TYPES {
         let _ = std::fs::remove_file(dir.join(format!("cover.{old}")));
     }
+    let _ = std::fs::remove_file(dir.join("cover-thumb.jpg"));
     if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join(format!("cover.{ext}")), data)) {
         log::warn!(target: "books", "couldn't keep {id}'s cover: {e}");
+    } else {
+        make_cover_thumb(site, id);
+    }
+    // A cover kept again may be under another type (or be the first):
+    // the Books page resolves it afresh.
+    crate::library::invalidate_cover(site, id);
+}
+
+/// The small copy of a book's cover the Books page shows (44px wide on
+/// screen): decoding and uploading the full cover for that slot, for
+/// every book on the page, is the expensive part of listing them.
+pub fn cover_thumb_file(site: Site, id: &str) -> PathBuf {
+    book_dir(site, id).join("cover-thumb.jpg")
+}
+
+/// Makes `cover_thumb_file` from the kept cover, best effort (an SVG
+/// cover, say, has no thumbnail and is shown as kept). Runs on a
+/// download thread, or one the Books page spawns for older books.
+pub fn make_cover_thumb(site: Site, id: &str) {
+    let thumb = cover_thumb_file(site, id);
+    if thumb.exists() {
+        return;
+    }
+    let Some(full) = cover_file(site, id) else { return };
+    // An SVG cover has no raster thumbnail; it's shown as kept.
+    if full.extension().is_some_and(|ext| ext == "svg") {
+        return;
+    }
+    let made = (|| -> Result<(), String> {
+        let img = image::open(&full).map_err(|e| e.to_string())?;
+        // 176px wide is 4x the 44px slot, for the densest screens.
+        let img = img.resize(176, 176, image::imageops::FilterType::Triangle);
+        img.save(&thumb).map_err(|e| e.to_string())
+    })();
+    if let Err(e) = made {
+        log::warn!(target: "books", "couldn't make {id}'s cover thumbnail: {e}");
     }
 }
 

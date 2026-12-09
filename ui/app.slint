@@ -456,6 +456,8 @@ export component DownloaderApp inherits Window {
         if (root.show_books) {
             if (books_page.sort_open) {
                 books_page.sort_open = false;
+            } else if (books_page.search_open) {
+                books_page.close_search();
             } else {
                 root.show_books = false;
             }
@@ -1648,6 +1650,7 @@ export component DownloaderApp inherits Window {
                 safe_area_right: root.safe-area-insets.right;
                 safe_area_bottom: root.safe-area-insets.bottom;
                 back_pressed => { root.show_books = false; }
+                refocus_back => { back_scope.focus(); }
                 open(id) => { root.download_action(id, ItemAction.Open, ""); }
                 update(id) => { root.download_action(id, ItemAction.UpdateBook, ""); }
                 chapters(id) => { root.download_action(id, ItemAction.ChooseFiles, ""); }

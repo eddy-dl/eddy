@@ -19,7 +19,7 @@ pub(in crate::engine::http::concurrent_download) struct WrittenPrefixes {
 }
 
 impl WrittenPrefixes {
-    pub(super) fn new(piece_length: u32) -> Self {
+    pub(in crate::engine::http::concurrent_download) fn new(piece_length: u32) -> Self {
         Self {
             piece_length: u64::from(piece_length).max(1),
             ends: HashMap::new(),
@@ -28,14 +28,14 @@ impl WrittenPrefixes {
 
     /// A request for a segment starts at `offset`; bytes before it are
     /// already on disk.
-    pub(super) fn start(&mut self, offset: u64) {
+    pub(in crate::engine::http::concurrent_download) fn start(&mut self, offset: u64) {
         let end = self.ends.entry(offset / self.piece_length).or_insert(offset);
         *end = (*end).max(offset);
     }
 
     /// A chunk was written. Ranges carry one segment's bytes in order, so a
     /// chunk extends the prefix when it starts inside it.
-    pub(super) fn record(&mut self, offset: u64, length: usize) {
+    pub(in crate::engine::http::concurrent_download) fn record(&mut self, offset: u64, length: usize) {
         if let Some(end) = self.ends.get_mut(&(offset / self.piece_length))
             && offset <= *end
         {
@@ -69,7 +69,7 @@ pub(in crate::engine::http::concurrent_download) fn record_in_flight(
     control_file.recount_completed();
 }
 
-pub(super) async fn drain_write_chunks(
+pub(in crate::engine::http::concurrent_download) async fn drain_write_chunks(
     write_rx: &mut mpsc::Receiver<WriteChunk>,
     writer: &mut CachedDiskWriter,
     limiter: Option<&RateLimiter>,
@@ -90,4 +90,31 @@ pub(super) async fn drain_write_chunks(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Contiguous chunks extend a piece's prefix; a chunk past a hole in
+    /// the written bytes doesn't (the prefix is what a resume may skip).
+    #[test]
+    fn written_prefixes_extend_only_contiguously() {
+        let mut written = WrittenPrefixes::new(100);
+        written.start(0);
+        written.record(0, 40);
+        assert_eq!(written.prefix(0), 40);
+        // A chunk beyond the hole at 40..90 must not count.
+        written.record(90, 10);
+        assert_eq!(written.prefix(0), 40);
+        written.record(40, 50);
+        written.record(90, 10);
+        assert_eq!(written.prefix(0), 100);
+        // A piece requested part-way (a resumed subrange) counts the bytes
+        // before its offset as written.
+        written.start(150);
+        assert_eq!(written.prefix(1), 50);
+        written.record(150, 30);
+        assert_eq!(written.prefix(1), 80);
+    }
 }
