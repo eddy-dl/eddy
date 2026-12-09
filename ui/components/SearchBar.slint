@@ -6,7 +6,9 @@ import { HoldTouchArea, HintBubble } from "HoldHint.slint";
 // The header's search (MD3 search bar): a pill with Close, the field, Clear
 // and a toggle that searches links too. It writes what's typed to
 // ListOptions.search as it's typed, the keyboard's unfinished word with it
-// (Samsung Keyboard only hands that over when the field lets go).
+// (Samsung Keyboard only hands that over when the field lets go). The
+// Books page borrows it with `for-lists: false` and no links toggle: it
+// hears the query through `edited` and searches its own list instead.
 export component SearchBar inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder-text;
@@ -15,13 +17,35 @@ export component SearchBar inherits Rectangle {
     in property <bool> autofocus;
     // The pill's colour, set apart from the header behind it.
     in property <brush> fill;
+    // Writes the query to ListOptions (the download lists' search).
+    in property <bool> for-lists: true;
+    // The "search links too" toggle (the lists only).
+    in property <bool> show-links-toggle: true;
     callback close();
+    // The query as typed (text plus the keyboard's unfinished word).
+    callback edited(string);
+    // The field let go (Back, or the keyboard's search key): with
+    // `for-lists` off there is no park scope in the caller's tree to take
+    // the focus, so the caller takes it back itself (the Books page:
+    // back to the app's back scope, or Back stops reaching it).
+    callback parked();
+
+    function park_focus() {
+        if (root.for-lists) {
+            park.focus();
+        } else {
+            root.parked();
+        }
+    }
 
     // What the lists are searched for.
     private property <string> query: input.text + input.preedit-text;
     changed query => {
-        ListOptions.search = self.query;
-        ListOptions.search_changed();
+        if (root.for-lists) {
+            ListOptions.search = self.query;
+            ListOptions.search_changed();
+        }
+        root.edited(self.query);
     }
 
     init => {
@@ -90,14 +114,14 @@ export component SearchBar inherits Rectangle {
                 // the search.
                 key-pressed(event) => {
                     if (event.text == Key.Back || event.text == Key.Escape) {
-                        park.focus();
+                        root.park_focus();
                         return accept;
                     }
                     return reject;
                 }
                 // The keyboard's search key: the list's already filtered,
                 // so it just goes away.
-                accepted => { park.focus(); }
+                accepted => { root.park_focus(); }
             }
         }
 
@@ -112,7 +136,7 @@ export component SearchBar inherits Rectangle {
 
         // Searches the links too; off again on every new search. MD3
         // toggle icon button: filled tonal while on.
-        Rectangle {
+        if root.show-links-toggle: Rectangle {
             width: 48px;
             height: 48px;
 

@@ -52,6 +52,29 @@ fn test_lpd_announcer_exposes_configured_interface() {
     assert_eq!(announcer.interface(), Some(Ipv4Addr::LOCALHOST));
 }
 
+/// A disabled announcer needs no network: announcing is a no-op and
+/// receiving returns nothing at once. This is what `LpdManager::new`
+/// falls back to when the multicast socket cannot be created (device
+/// offline), where it used to retry and panic.
+#[test]
+fn test_lpd_announcer_disabled_needs_no_socket() {
+    let announcer = LpdAnnouncer::disabled(30);
+    assert!(!announcer.is_enabled());
+    assert!(announcer.announce(test_info_hash(), 6881).is_ok());
+    assert!(announcer.receive_announcements(Duration::from_secs(5)).is_empty());
+    assert!(announcer.local_addr().is_err());
+}
+
+/// `LpdManager::new` must not panic whatever the network looks like
+/// (it runs while the engine is created, e.g. on a device with data off).
+#[test]
+fn test_lpd_manager_new_never_panics() {
+    let manager = LpdManager::new();
+    // Either a working announcer or a disabled one; torrent registration
+    // works either way (announcing is skipped while disabled).
+    let _ = manager;
+}
+
 // =========================================================================
 // Test: BEP 14 Announcement Format
 // =========================================================================

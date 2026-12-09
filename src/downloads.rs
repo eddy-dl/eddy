@@ -320,6 +320,15 @@ pub struct BookDownload {
     pub size: u64,
 }
 
+// Parsed novel options by entry, keyed with the format they came from:
+// a book's options don't change while its entry stands, and re-parsing
+// them (a chapter list can be long) every second for every book is
+// wasted work.
+thread_local! {
+    static NOVEL_OPTIONS: std::cell::RefCell<std::collections::HashMap<i64, (String, usize, String)>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
 /// Every download that saved a book (finished, or being saved again).
 pub fn book_downloads() -> Vec<BookDownload> {
     let checking = CHECKING.with(|c| c.borrow().clone());
@@ -328,19 +337,31 @@ pub fn book_downloads() -> Vec<BookDownload> {
             .iter()
             .filter_map(|e| {
                 let book = e.saved.book.as_ref()?;
-                let options = serde_json::from_str::<crate::novels::NovelOptions>(&e.saved.request.format).unwrap_or_default();
+                let format = &e.saved.request.format;
+                let (part, named) = NOVEL_OPTIONS.with(|cache| {
+                    let mut cache = cache.borrow_mut();
+                    match cache.get(&e.id) {
+                        Some((was, part, named)) if *was == *format => (*part, named.clone()),
+                        _ => {
+                            let options = serde_json::from_str::<crate::novels::NovelOptions>(format).unwrap_or_default();
+                            let parsed = (options.part, options.title.trim().to_string());
+                            cache.insert(e.id, (format.clone(), parsed.0, parsed.1.clone()));
+                            parsed
+                        }
+                    }
+                });
                 Some(BookDownload {
                     site: book.site,
                     book_id: book.id.clone(),
                     id: e.id,
                     url: e.saved.request.url.clone(),
                     title: book.title.clone(),
-                    named: options.title.trim().to_string(),
+                    named,
                     author: book.author.clone(),
                     chapters: book.chapters,
                     last: if book.last > 0 { book.last } else { book.chapters },
-                    part: options.part.max(1),
-                    first: options.part == 0,
+                    part: part.max(1),
+                    first: part == 0,
                     ended: e.saved.ended,
                     checking: checking.contains(&e.id),
                     path: e.saved.path.clone().filter(|_| e.saved.state == State::Completed),
@@ -370,8 +391,9 @@ pub fn saved_book(site: crate::novels::Site, book_id: &str) -> Option<(i64, usiz
 
 /// "Check for new chapters" on a saved book: fetches its chapter list and,
 /// with new chapters, saves it again in its place (the chapters it had
-/// come from the cache). Runs in the background; says how it went.
-fn update_book(id: i64) {
+/// come from the cache). Runs in the background; says how it went (unless
+/// `quiet`, for "Update all"'s queue of them).
+fn update_book(id: i64, quiet: bool) {
     let found = with_entries(|entries| {
         let entry = entries.iter().find(|e| e.id == id && e.saved.state == State::Completed)?;
         // The book's parts (this download and any saved beside it): how many,
@@ -405,11 +427,15 @@ fn update_book(id: i64) {
         return;
     }
     refresh_now();
-    crate::platform::show_toast("Checking for new chapters…");
+    if !quiet {
+        crate::platform::show_toast("Checking for new chapters…");
+    }
     downloader::runtime().spawn(async move {
         let result = crate::novels::book(&request.url).await;
         let _ = slint::invoke_from_event_loop(move || {
             CHECKING.with(|c| c.borrow_mut().remove(&id));
+            // The next queued book gets its turn.
+            pump_book_updates();
             refresh_now();
             let book = match result {
                 Ok(book) => book,
@@ -421,7 +447,10 @@ fn update_book(id: i64) {
             // Locked ones (early access) can't be saved yet, so don't count.
             let new = book.chapters.iter().skip(chapters.unwrap_or(0)).filter(|c| !c.locked).count();
             if new == 0 {
-                return crate::platform::show_toast("No new chapters");
+                if !quiet {
+                    crate::platform::show_toast("No new chapters");
+                }
+                return;
             }
             let options = serde_json::from_str::<crate::novels::NovelOptions>(&request.format).unwrap_or_default();
             // A part of their own, beside the book, which stays as it is.
@@ -483,6 +512,75 @@ fn update_book(id: i64) {
     });
 }
 
+/// How many book checks may run at once: the room the downloads
+/// themselves have. The simultaneous-downloads limit, less what's
+/// running now (at least one, so checks always make progress); with no
+/// limit set, a handful (the chapter fetches are spaced out anyway).
+fn book_check_concurrency() -> usize {
+    let max = MAX_CONCURRENT.load(Ordering::SeqCst);
+    if max == 0 {
+        return 4;
+    }
+    let active = with_entries(|entries| entries.iter().filter(|e| e.saved.state == State::Active).count());
+    max.saturating_sub(active).max(1)
+}
+
+/// Starts queued book checks while there's room (see
+/// `book_check_concurrency`). Call when a check finishes, when the
+/// download limit changes, and after "Update all" queues its books.
+fn pump_book_updates() {
+    loop {
+        if CHECKING.with(|c| c.borrow().len()) >= book_check_concurrency() {
+            return;
+        }
+        let Some(id) = UPDATE_QUEUE.with(|q| q.borrow_mut().pop_front()) else {
+            return;
+        };
+        update_book(id, true);
+    }
+}
+
+/// "Update all" on the Books page: every saved book is checked for new
+/// chapters, a few at a time (`pump_book_updates`), each through the
+/// same path as its own button.
+pub fn update_all_books() {
+    let downloads = book_downloads();
+    let mut by_book: std::collections::HashMap<(crate::novels::Site, String), Vec<&BookDownload>> =
+        std::collections::HashMap::new();
+    for d in &downloads {
+        by_book.entry((d.site, d.book_id.clone())).or_default().push(d);
+    }
+    let mut targets = Vec::new();
+    for mine in by_book.values() {
+        // Its first file (the latest, if saved twice), as the page picks.
+        let target = mine.iter().filter(|d| d.first).max_by_key(|d| d.ended).or_else(|| mine.iter().max_by_key(|d| d.ended));
+        if let Some(d) = target {
+            targets.push(d.id);
+        }
+    }
+    let (queued, any_checking) = UPDATE_QUEUE.with(|q| {
+        let mut q = q.borrow_mut();
+        let checking = CHECKING.with(|c| c.borrow().clone());
+        let mut queued = 0;
+        for id in &targets {
+            if !checking.contains(id) && !q.contains(id) {
+                q.push_back(*id);
+                queued += 1;
+            }
+        }
+        (queued, targets.iter().any(|id| checking.contains(id)))
+    });
+    if queued == 0 {
+        crate::platform::show_toast(if any_checking { "Already checking" } else { "No books to check" });
+        return;
+    }
+    crate::platform::show_toast(&match queued {
+        1 => "Checking 1 book for new chapters…".to_string(),
+        n => format!("Checking {n} books for new chapters…"),
+    });
+    pump_book_updates();
+}
+
 /// Downloads waiting their turn.
 pub fn queued_count() -> usize {
     with_entries(|entries| entries.iter().filter(|e| e.saved.state == State::Queued).count())
@@ -521,6 +619,8 @@ pub fn pump() {
             ended(id, None, &downloader::label_for(&request), false, &e, None);
         }
     }
+    // A download stopping may have freed a slot for a book check, too.
+    pump_book_updates();
 }
 
 /// Drops work a download is being started again without.
@@ -2248,7 +2348,7 @@ pub fn install(ui: &DownloaderApp) {
             ItemAction::Delete => delete(id, value == "files"),
             ItemAction::Open => open(id),
             ItemAction::Rename => rename(id, &value),
-            ItemAction::UpdateBook => update_book(id),
+            ItemAction::UpdateBook => update_book(id, false),
             ItemAction::ChangeFolder => change_folder(id),
             ItemAction::RefreshLink => refresh_link(id, &value),
             ItemAction::ChooseFiles => show_choices(id),
@@ -2306,7 +2406,12 @@ pub fn install(ui: &DownloaderApp) {
         sync(&downloading, pick(&[DownloadState::Active, DownloadState::Queued], &options.get_downloading()));
         sync(&stopped, pick(&[DownloadState::Paused, DownloadState::Failed, DownloadState::Cancelled], &options.get_stopped()));
         sync(&completed, pick(&[DownloadState::Completed], &options.get_completed()));
-        crate::library::refresh(&ui);
+        // The Books page's rows only change on screen while it's shown
+        // (and when a book is added or taken away, for the FAB's count):
+        // rebuilding them every second behind the other tabs is wasted.
+        if ui.get_show_books() || crate::library::stale(&ui) {
+            crate::library::refresh(&ui);
+        }
     };
     // Each tab's choice is kept, so the lists come back sorted the same way.
     let list_options = ui.global::<ListOptions>();
@@ -2353,6 +2458,8 @@ thread_local! {
     static REFRESH: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
     /// Books being checked for new chapters.
     static CHECKING: std::cell::RefCell<std::collections::HashSet<i64>> = std::cell::RefCell::new(std::collections::HashSet::new());
+    /// Books waiting their turn for a check ("Update all" on the Books page).
+    static UPDATE_QUEUE: std::cell::RefCell<std::collections::VecDeque<i64>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
     /// The app, for the folder sheet `open` fills in.
     static APP: std::cell::RefCell<Option<slint::Weak<DownloaderApp>>> = const { std::cell::RefCell::new(None) };
 }

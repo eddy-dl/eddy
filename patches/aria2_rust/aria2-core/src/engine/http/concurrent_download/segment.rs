@@ -30,6 +30,8 @@ mod plan;
 mod resume;
 
 pub(super) use cancel::cancel_and_persist;
+pub(super) use cancel::cancel_and_persist_segments;
+pub(super) use io::{WrittenPrefixes, drain_write_chunks, record_in_flight};
 
 /// How long 429/503 answers may go on with no range finishing.
 const CAPACITY_GIVE_UP: Duration = Duration::from_secs(5 * 60);

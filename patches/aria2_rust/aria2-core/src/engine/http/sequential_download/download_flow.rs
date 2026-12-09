@@ -467,12 +467,22 @@ impl SequentialDownloader {
         // File allocation may have extended a partial output to the remote
         // length before the server rejected the Range request. Restore the
         // meaningful resume boundary so the next mirror cannot mistake the
-        // preallocated tail for completed data.
-        let restore_length = state
-            .control_file
-            .as_ref()
-            .map(|control_file| control_file.completed_length())
-            .unwrap_or(state.existing_length);
+        // preallocated tail for completed data. For a split checkpoint the
+        // boundary is its leading run (`start_offset`): its
+        // `completed_length` is a sum of non-contiguous finished pieces,
+        // and truncating to either would destroy pieces past the boundary
+        // that the checkpoint still marks done — so a split checkpoint's
+        // file is left at its existing length (positioned writers do not
+        // care about the length, and the checkpoint is authoritative).
+        let split_checkpoint = state.control_file.as_ref().is_some_and(|control_file| {
+            control_file.piece_length().is_some_and(|piece| u64::from(piece) < control_file.total_length())
+                && (control_file.completed_pieces() > 0 || !control_file.in_flight_pieces().is_empty())
+        });
+        let restore_length = if split_checkpoint {
+            state.existing_length
+        } else {
+            state.start_offset
+        };
         let file = tokio::fs::OpenOptions::new()
             .write(true)
             .create(true)

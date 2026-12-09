@@ -418,8 +418,9 @@ impl MirrorCoordinator {
         self.segment_manager.segment_retry_count(seg_idx)
     }
 
-    /// Expose the manager to the coordinator's white-box tests only.
-    #[cfg(test)]
+    /// The segment manager: the coordinator's white-box tests, and the
+    /// multi-mirror pipeline (recording a checkpoint's in-flight pieces
+    /// from it, as the single-mirror loop does).
     pub(crate) fn segment_manager(&self) -> &ConcurrentSegmentManager {
         &self.segment_manager
     }

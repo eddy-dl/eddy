@@ -3,7 +3,8 @@
 //! `h1.title` (with a "by author" subtitle), author a `/tags/authors/`
 //! link, description `div.moreless__full`. Its table of contents,
 //! `/chapters/<id>/`, is paged (`page/<n>/`), each page's chapters (newest
-//! first) and the page count in `window.__DATA__`. A chapter
+//! first) and the page count in its JSON (`window.__DATA__`, read from
+//! the `chapters-data` script tag it now sits in). A chapter
 //! (`/<slug>-<id>/<chapter>.html`) has its text in `div#arrticle`. It's
 //! behind Cloudflare, so its pages mostly come through the browser (see
 //! fetch), and it's read slowly, as it turns fast readers away.
@@ -82,7 +83,7 @@ fn book_link(html: &str, site: &str, id: &str) -> Option<String> {
 /// A contents page's chapters (newest first, as listed) and the page count;
 /// None for a page without them.
 fn toc_page(html: &str, site: &str) -> Option<(Vec<ChapterRef>, u64)> {
-    let data = json_after(html, "window.__DATA__")?;
+    let data = toc_data(html)?;
     let pages = data.get("pages_count").and_then(|p| p.as_u64().or_else(|| p.as_str()?.parse().ok())).unwrap_or(1);
     let chapters = data
         .get("chapters")
@@ -99,10 +100,32 @@ fn toc_page(html: &str, site: &str) -> Option<(Vec<ChapterRef>, u64)> {
     Some((chapters, pages))
 }
 
+/// The contents JSON of a page: in a `<script type="application/json"
+/// id="chapters-data">` (the `window.__DATA__ = JSON.parse(...)` after it
+/// only reads that tag), or, as before, assigned inline to
+/// `window.__DATA__`.
+fn toc_data(html: &str) -> Option<Value> {
+    for (at, matched) in html.match_indices("chapters-data") {
+        let rest = &html[at + matched.len()..];
+        let Some(gt) = rest.find('>') else { continue };
+        let json = rest[gt + 1..].trim_start();
+        if json.starts_with('{')
+            && let Ok(data) = serde_json::Deserializer::from_str(json).into_iter::<Value>().next().transpose()
+        {
+            return data;
+        }
+    }
+    json_after(html, "window.__DATA__")
+}
+
 /// The JSON value assigned to `name` in a script (`name = {...};`).
 fn json_after(html: &str, name: &str) -> Option<Value> {
     let at = html.find(name)? + name.len();
     let rest = html[at..].trim_start().strip_prefix('=')?.trim_start();
+    // `= JSON.parse(...)` assigns the tag's JSON, not a value of its own.
+    if !rest.starts_with('{') {
+        return None;
+    }
     serde_json::Deserializer::from_str(rest).into_iter::<Value>().next()?.ok()
 }
 
@@ -204,6 +227,15 @@ mod tests {
         assert_eq!(pages, 3);
         // Its picture check in place of the contents isn't a page without chapters.
         assert!(toc_page("<html><body>If you are human, click on the similar image</body></html>", "https://ranobes.top").is_none());
+        // The contents in a `chapters-data` script tag, read by the
+        // `window.__DATA__ = JSON.parse(...)` after it (the real page's
+        // shape, 2026-12-09): the tag's JSON, not the assignment, is read.
+        let toc2 = r#"<script type="application/json" id="chapters-data">{"book_title":"Do I Have to Win You Over Too?","book_id":1207241,"chapters":[{"id":"3446834","title":"Chapter 84: Best Friends!","link":"https://ranobes.top/do-i-have-to-win-you-over-too-1207241/3446834.html"},{"id":"3402702","title":"Chapter 50: Simon's Adventure Log","link":"https://ranobes.top/do-i-have-to-win-you-over-too-1207241/3402702.html"}],"pages_count":3,"count_all":84}</script><script>window.__DATA__=JSON.parse(document.getElementById('chapters-data').textContent);</script>"#;
+        let (chapters2, pages2) = toc_page(toc2, "https://ranobes.top").unwrap();
+        assert_eq!(pages2, 3);
+        assert_eq!(chapters2.len(), 2);
+        assert_eq!(chapters2[0].title, "Chapter 84: Best Friends!");
+        assert_eq!(chapters2[1].url, "https://ranobes.top/do-i-have-to-win-you-over-too-1207241/3402702.html");
         let book = parse_book("976776", "https://ranobes.top/novels/976776-mother-of-learning-v812312.html", html, chapters).unwrap();
         assert_eq!(book.title, "Mother of Learning");
         assert_eq!(book.author.as_deref(), Some("nobody103"));

@@ -8,6 +8,7 @@ use crate::filesystem::disk_writer::{CachedDiskWriter, SeekableDiskWriter};
 use crate::rate_limiter::RateLimiter;
 use crate::util::rwlock_ext::RwLockRecover;
 
+use super::super::segment::{WrittenPrefixes, drain_write_chunks, record_in_flight};
 use super::super::{ConcurrentDownloadResult, ConcurrentDownloader};
 use crate::engine::mirror_coordinator::MirrorCoordinator;
 
@@ -23,31 +24,22 @@ pub(super) async fn finish(
     ctrl_file: &mut Option<ControlFile>,
     ctrl_path: &Path,
     progress_tracker: &SegmentProgressTracker,
+    written: &mut WrittenPrefixes,
 ) -> Result<ConcurrentDownloadResult> {
     if should_fallback {
-        super::super::segment::cancel_and_persist(
-            executor,
-            write_rx,
-            writer,
-            limiter,
-            dl.global_limiter.as_ref(),
-            ctrl_file,
-            coordinator.completed_bytes(),
-        )
-        .await?;
+        executor.cancel().await;
     } else {
         executor.shutdown().await;
     }
-    while let Ok(WriteChunk { offset, data }) = write_rx.try_recv() {
-        super::super::acquire_download_tokens(limiter, dl.global_limiter.as_ref(), data.len())
-            .await;
-        writer.write_bytes_at(offset, data).await.map_err(|e| {
-            Aria2Error::Fatal(crate::error::FatalError::Config(format!(
-                "Write failed: {}",
-                e
-            )))
-        })?;
-    }
+    drain_write_chunks(
+        write_rx,
+        writer,
+        limiter,
+        dl.global_limiter.as_ref(),
+        Some(written),
+        "",
+    )
+    .await?;
 
     writer.flush().await.map_err(|e| {
         Aria2Error::Fatal(crate::error::FatalError::Config(format!(
@@ -57,6 +49,15 @@ pub(super) async fn finish(
     })?;
 
     if should_fallback {
+        // A failed fallback ends the attempt; a retry resumes from here.
+        // Record in-flight prefixes (recount, not the credit sum), as the
+        // single-mirror finalize does.
+        if let Some(control_file) = ctrl_file.as_mut() {
+            record_in_flight(control_file, coordinator.segment_manager(), written);
+            if let Err(error) = control_file.save().await {
+                tracing::warn!("Control file save on fallback failed: {}", error);
+            }
+        }
         let completed_ranges = coordinator.completed_ranges();
         tracing::warn!(
             "Fallback: {} completed ranges will be preserved",
@@ -64,6 +65,16 @@ pub(super) async fn finish(
         );
         return Ok(ConcurrentDownloadResult::Fallback { completed_ranges });
     }
+
+    // A previous attempt at a longer version of this file may have left a
+    // tail past the (now shorter) total; drop it so the completed file is
+    // exactly what was downloaded.
+    writer.truncate(coordinator.completed_bytes()).await.map_err(|e| {
+        Aria2Error::Fatal(crate::error::FatalError::Config(format!(
+            "Truncate failed: {}",
+            e
+        )))
+    })?;
 
     let final_speed = {
         let g = dl.group.recover();

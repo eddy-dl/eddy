@@ -36,7 +36,7 @@ pub(in crate::engine::http::concurrent_download) async fn cancel_and_persist(
 /// Like [`cancel_and_persist`], also saving the progress of segments still
 /// downloading as in-flight pieces, so a resume continues inside them.
 #[allow(clippy::too_many_arguments)]
-pub(super) async fn cancel_and_persist_segments(
+pub(in crate::engine::http::concurrent_download) async fn cancel_and_persist_segments(
     executor: HttpSegmentRequestExecutor,
     write_rx: &mut mpsc::Receiver<WriteChunk>,
     writer: &mut CachedDiskWriter,

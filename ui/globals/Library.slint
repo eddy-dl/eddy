@@ -39,6 +39,12 @@ export global Library {
     in-out property <BookSort> sort: BookSort.Date;
     in-out property <bool> ascending: false;
     callback sort_changed();
+    // The page's search: only books whose title, author or site has every
+    // word in `search` are listed. Not kept: closing the search clears it.
+    in-out property <string> search;
+    callback search_changed();
+    // Checks every saved book for new chapters, a few at a time.
+    callback update_all();
     // Opens the preview for the book's link, to save it again.
     callback save_again(string);
     // Takes a deleted book off the page.

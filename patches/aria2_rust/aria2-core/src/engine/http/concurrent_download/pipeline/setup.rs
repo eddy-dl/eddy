@@ -214,11 +214,19 @@ pub(super) async fn prepare(
     let restored_bytes = if let Some(control_file) = ctrl_file.as_ref() {
         // completed_length counts in-flight bytes too, so it is no prefix
         // once there are pieces (those restart here, from their start).
+        // A split checkpoint with neither done pieces nor in-flight pieces
+        // has no trustworthy prefix either: its completed_length is a sum
+        // of partial subranges from elsewhere in the file, and reading it
+        // as a prefix would skip bytes never downloaded. Only a sequential
+        // checkpoint's completed_length (or a checkpoint-free file's
+        // length) is a prefix, via `can_restore_prefix`.
         let restored = if compatible_control_file.is_some()
             && (control_file.completed_pieces() > 0 || !control_file.in_flight_pieces().is_empty())
         {
             coordinator.restore_completed_from_bitfield(control_file.bitfield())
-        } else if compatible_control_file.is_some() || can_restore_prefix {
+        } else if can_restore_prefix
+            && (compatible_control_file.is_none() || is_sequential_checkpoint(control_file, total_length))
+        {
             coordinator.restore_completed_prefix(persisted_prefix)
         } else {
             0

@@ -151,7 +151,22 @@ impl SequentialDownloader {
             self.cookie_helper.extract_and_store_cookies(uri, &response);
 
             let status = response.status();
-            if !status.is_success() && status.as_u16() != 206 {
+            if status.as_u16() == 200 {
+                // The server ignored the Range request: the body is the
+                // whole file from byte 0. Writing it at the gap would
+                // shift it and overwrite ranges already completed, and
+                // settling it would mark the result done. Fail instead.
+                tracing::warn!(
+                    "Gap download got HTTP 200 to a Range request ({}), cleaning up partial data",
+                    range_header
+                );
+                Self::settle_partial_gap(&mut writer, &mut ctrl_file, gap_start, 0).await;
+                return GapDownloadResult {
+                    completed_gaps,
+                    error: Some(Aria2Error::Recoverable(RecoverableError::CannotResume)),
+                };
+            }
+            if status.as_u16() != 206 {
                 tracing::warn!(
                     "Gap download failed with HTTP status {} ({}), cleaning up partial data",
                     status,
@@ -166,6 +181,26 @@ impl SequentialDownloader {
                 return GapDownloadResult {
                     completed_gaps,
                     error: Some(error),
+                };
+            }
+            // A 206 whose Content-Range doesn't cover exactly this gap is
+            // some other slice of the file; writing it here would corrupt
+            // the ranges around the gap. (No header: the write cap below
+            // still bounds the body to the gap.)
+            if let Some(value) = response.headers().get(reqwest::header::CONTENT_RANGE)
+                && let Ok(value) = value.to_str()
+                && let Some((start, end, total)) =
+                    crate::http::response_processor::range::parse_content_range_value(value)
+                && (start != gap_start || end != gap_end || total != total_length)
+            {
+                tracing::warn!(
+                    "Gap download got Content-Range {} for {}, cleaning up partial data",
+                    value,
+                    range_header
+                );
+                return GapDownloadResult {
+                    completed_gaps,
+                    error: Some(Aria2Error::Recoverable(RecoverableError::CannotResume)),
                 };
             }
 
@@ -221,6 +256,27 @@ impl SequentialDownloader {
                     self.progress.record_network_activity();
                 }
 
+                // Never write past the gap's end: an over-long body is a
+                // different slice than requested, and the bytes after the
+                // gap belong to ranges already completed.
+                if bytes_downloaded + data.len() as u64 > gap_length {
+                    tracing::warn!(
+                        "Gap download response longer than requested ({}), cleaning up partial data",
+                        range_header
+                    );
+                    Self::settle_partial_gap(&mut writer, &mut ctrl_file, gap_start, bytes_downloaded).await;
+                    return GapDownloadResult {
+                        completed_gaps,
+                        error: Some(Aria2Error::Recoverable(
+                            RecoverableError::TemporaryNetworkFailure {
+                                message: format!(
+                                    "Gap download response longer than requested: {range_header}"
+                                ),
+                            },
+                        )),
+                    };
+                }
+
                 if let Some(ref lim) = limiter {
                     lim.acquire_download(data.len() as u64).await;
                 }
@@ -266,11 +322,18 @@ impl SequentialDownloader {
             }
 
             if bytes_downloaded == gap_length {
-                completed_gaps.push((gap_start, gap_length));
-                if ctrl_file.is_some() {
-                    Self::settle_partial_gap(&mut writer, &mut ctrl_file, gap_start, gap_length)
-                        .await;
+                // Only a gap whose bytes are flushed (and recorded, when
+                // there's a checkpoint) may be skipped by a retry: ones
+                // still only in the writer's cache would be lost with it.
+                if !Self::settle_partial_gap(&mut writer, &mut ctrl_file, gap_start, gap_length).await {
+                    return GapDownloadResult {
+                        completed_gaps,
+                        error: Some(Aria2Error::Fatal(crate::error::FatalError::Config(
+                            "Flush failed before gap checkpoint".to_string(),
+                        ))),
+                    };
                 }
+                completed_gaps.push((gap_start, gap_length));
                 tracing::debug!(
                     "Gap download complete: {} ({} bytes)",
                     range_header,
@@ -296,6 +359,18 @@ impl SequentialDownloader {
                     )),
                 };
             }
+        }
+
+        // A previous attempt at a longer version of this file may have
+        // left a tail past the total; drop it (truncate flushes first).
+        if let Err(e) = writer.truncate(total_length).await {
+            tracing::warn!("Truncate failed during gap download: {}", e);
+            return GapDownloadResult {
+                completed_gaps,
+                error: Some(Aria2Error::Fatal(crate::error::FatalError::Config(
+                    format!("Truncate failed: {}", e),
+                ))),
+            };
         }
 
         if let Err(e) = writer.flush().await {
@@ -352,41 +427,31 @@ impl SequentialDownloader {
         }
     }
 
-    /// Keep a gap's written bytes in the control file (after flushing
-    /// them), or without one zero-fill them to maintain data integrity.
+    /// Flush a gap's written bytes to disk and, when there's a checkpoint,
+    /// record them in it. Returns whether the bytes are safe: flushed and
+    /// (with a checkpoint) saved. Without a checkpoint the flushed bytes
+    /// are simply re-fetched by a retry if need be — never zeroed over.
     async fn settle_partial_gap(
         writer: &mut CachedDiskWriter,
         ctrl_file: &mut Option<ControlFile>,
         gap_start: u64,
         bytes_written: u64,
-    ) {
+    ) -> bool {
         if bytes_written == 0 {
-            return;
+            return true;
+        }
+        if let Err(e) = writer.flush().await {
+            tracing::warn!("Flush before gap checkpoint failed: {}", e);
+            return false;
         }
         if let Some(control_file) = ctrl_file {
-            match writer.flush().await {
-                Ok(()) => {
-                    control_file.record_completed_range(gap_start, bytes_written);
-                    if let Err(e) = control_file.save().await {
-                        tracing::warn!("Control file save after gap failed: {}", e);
-                    }
-                }
-                Err(e) => tracing::warn!("Flush before gap checkpoint failed: {}", e),
+            control_file.record_completed_range(gap_start, bytes_written);
+            if let Err(e) = control_file.save().await {
+                tracing::warn!("Control file save after gap failed: {}", e);
+                return false;
             }
-            return;
         }
-        let zero_data = vec![0u8; bytes_written as usize];
-        if let Err(e) = writer
-            .write_bytes_at(gap_start, bytes::Bytes::from(zero_data))
-            .await
-        {
-            tracing::warn!(
-                "Failed to cleanup partial gap at {} ({} bytes): {}",
-                gap_start,
-                bytes_written,
-                e
-            );
-        }
+        true
     }
 }
 
@@ -512,5 +577,108 @@ mod tests {
         assert_eq!(contexts[0].endpoint.hostname(), "127.0.0.1");
         assert_eq!(contexts[0].endpoint.port(), server_addr.port());
         assert_eq!(contexts[0].peer_addr, server_addr);
+    }
+
+    async fn serve_once(response: &'static [u8]) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("bind test HTTP listener");
+        let addr = listener.local_addr().expect("read listener address");
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("accept range request");
+            let mut request = [0_u8; 2048];
+            let _ = stream.read(&mut request).await.expect("read range request");
+            stream.write_all(response).await.expect("write range response");
+        });
+        (addr, server)
+    }
+
+    fn gap_test_downloader(
+        dir: &std::path::Path,
+        uri: &str,
+    ) -> SequentialDownloader {
+        let group = Arc::new(std::sync::RwLock::new(RequestGroup::new(
+            GroupId::new(9_902),
+            vec![uri.to_string()],
+            DownloadOptions::default(),
+        )));
+        group.recover_mut().start().expect("start request group");
+        let progress = Arc::new(AtomicProgress::new());
+        crate::http::client_pool::ensure_rustls_provider();
+        SequentialDownloader::new(
+            Arc::new(
+                reqwest::Client::builder()
+                    .no_proxy()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .expect("build test HTTP client"),
+            ),
+            dir.join("payload.bin"),
+            HttpRequestPolicy::default(),
+            CookieHelper::new(Arc::new(CookieStorage::new()), None),
+            ProgressUpdater::new(None, None, Arc::clone(&progress), Arc::new(AtomicMetrics::new()), None),
+            group,
+            progress,
+            None,
+        )
+    }
+
+    /// A server that ignores the Range request and sends the whole file
+    /// (HTTP 200) must not have its body written at the gap: that shifts
+    /// the file and overwrites the ranges already completed.
+    #[tokio::test]
+    async fn gap_download_rejects_a_200_response() {
+        let (addr, server) = serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\nabcdef",
+        )
+        .await;
+        let dir = tempfile::tempdir().expect("create temporary download directory");
+        tokio::fs::write(dir.path().join("payload.bin"), b"abc\0\0\0")
+            .await
+            .expect("write partial file");
+        let uri = format!("http://{addr}/payload.bin");
+        let mut downloader = gap_test_downloader(dir.path(), &uri);
+
+        let result = downloader.execute_with_gaps(&uri, 6, &[(0, 3)]).await;
+        server.await.expect("test HTTP server should finish");
+
+        assert!(matches!(
+            result.error,
+            Some(Aria2Error::Recoverable(RecoverableError::CannotResume))
+        ));
+        assert!(result.completed_gaps.is_empty());
+        assert_eq!(
+            tokio::fs::read(dir.path().join("payload.bin")).await.unwrap(),
+            b"abc\0\0\0"
+        );
+    }
+
+    /// A 206 whose body runs past the requested gap must not be written
+    /// past the gap's end (those bytes belong to completed ranges).
+    #[tokio::test]
+    async fn gap_download_rejects_an_overlong_response() {
+        let (addr, server) = serve_once(
+            b"HTTP/1.1 206 Partial Content\r\nContent-Length: 5\r\nContent-Range: bytes 3-5/6\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\ndefXX",
+        )
+        .await;
+        let dir = tempfile::tempdir().expect("create temporary download directory");
+        tokio::fs::write(dir.path().join("payload.bin"), b"abc\0\0\0")
+            .await
+            .expect("write partial file");
+        let uri = format!("http://{addr}/payload.bin");
+        let mut downloader = gap_test_downloader(dir.path(), &uri);
+
+        let result = downloader.execute_with_gaps(&uri, 6, &[(0, 3)]).await;
+        server.await.expect("test HTTP server should finish");
+
+        assert!(matches!(
+            result.error,
+            Some(Aria2Error::Recoverable(RecoverableError::TemporaryNetworkFailure { .. }))
+        ));
+        assert!(result.completed_gaps.is_empty());
+        assert_eq!(
+            tokio::fs::read(dir.path().join("payload.bin")).await.unwrap(),
+            b"abc\0\0\0"
+        );
     }
 }

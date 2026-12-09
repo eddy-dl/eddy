@@ -178,7 +178,18 @@ pub(super) async fn flush_requested_control_file(
         ))
     })?;
     if let Some(control_file) = control_file.as_mut() {
-        control_file.update_completed_length(completed_bytes);
+        // completed_bytes credits partial ranges anywhere in the file; as a
+        // split checkpoint's completed_length it would be read back as a
+        // prefix. Recount from the bitfield + recorded in-flight pieces
+        // instead (a one-piece checkpoint's completed_length is a prefix).
+        if control_file
+            .piece_length()
+            .is_some_and(|piece| u64::from(piece) >= control_file.total_length())
+        {
+            control_file.update_completed_length(completed_bytes);
+        } else {
+            control_file.recount_completed();
+        }
         control_file.save().await.map_err(|error| {
             Aria2Error::FileIo(format!(
                 "Failed to save requested concurrent checkpoint: {error}"

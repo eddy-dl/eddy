@@ -66,6 +66,15 @@ pub(super) async fn finish(
         return Ok(ConcurrentDownloadResult::Fallback { completed_ranges });
     }
 
+    // A previous attempt at a longer version of this file may have left a
+    // tail past the (now shorter) total; drop it so the completed file is
+    // exactly what was downloaded.
+    writer.truncate(completed_bytes).await.map_err(|error| {
+        Aria2Error::Fatal(crate::error::FatalError::Config(format!(
+            "Truncate failed: {error}"
+        )))
+    })?;
+
     let final_speed = {
         let group = dl.group.recover();
         match group.elapsed_time() {
