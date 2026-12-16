@@ -1082,3 +1082,33 @@ msgstr "Recherche aussi dans les liens"
 
 msgid "No matches"
 msgstr "Aucun résultat"
+
+msgid "Add"
+msgstr "Ajouter"
+
+msgid "Search books"
+msgstr "Rechercher des livres"
+
+msgid "Stop checking"
+msgstr "Arrêter la vérification"
+
+msgid "Check all for new chapters"
+msgstr "Rechercher de nouveaux chapitres dans tous les livres"
+
+msgid "Sort"
+msgstr "Trier"
+
+msgid "Checking books… {} of {}"
+msgstr "Vérification des livres… {} sur {}"
+
+msgid "Queued · {} of {}"
+msgstr "En attente · {} sur {}"
+
+msgid "{}"
+msgstr "{}"
+
+msgid "Move up in the queue"
+msgstr "Monter dans la file"
+
+msgid "Move down in the queue"
+msgstr "Descendre dans la file"
