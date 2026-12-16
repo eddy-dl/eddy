@@ -1,0 +1,1479 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: eddy-ui\n"
+"POT-Creation-Date: 2026-12-16 08:43+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+
+#: ui/app.slint:545
+msgid "Close"
+msgstr ""
+
+#: ui/app.slint:555
+msgid "Search {}"
+msgstr ""
+
+#: ui/app.slint:555
+msgid "Downloading"
+msgstr ""
+
+#: ui/app.slint:555
+msgid "Stopped"
+msgstr ""
+
+#: ui/app.slint:555
+msgid "Completed"
+msgstr ""
+
+#: ui/app.slint:570
+msgid "{n} selected"
+msgid_plural "{n} selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/app.slint:589
+msgid "Search"
+msgstr ""
+
+#: ui/app.slint:626
+msgid "More options"
+msgstr ""
+
+#: ui/app.slint:626
+msgid "Settings"
+msgstr ""
+
+#: ui/app.slint:714
+msgid "No matches"
+msgstr ""
+
+#: ui/app.slint:751
+msgid "Queued"
+msgstr ""
+
+#: ui/app.slint:851
+msgid "Failed"
+msgstr ""
+
+#: ui/app.slint:852
+msgid "Cancelled"
+msgstr ""
+
+#: ui/app.slint:853
+msgid "Paused"
+msgstr ""
+
+#: ui/app.slint:1273
+msgid "Cancel"
+msgstr ""
+
+#: ui/app.slint:1274
+msgid "Select all"
+msgstr ""
+
+#: ui/app.slint:1275
+msgid "Invert selection"
+msgstr ""
+
+#: ui/app.slint:1359
+msgid "Add"
+msgstr ""
+
+#: ui/app.slint:1394
+msgid "Add Link(s)"
+msgstr ""
+
+#: ui/app.slint:1424
+msgid "Add from file"
+msgstr ""
+
+#: ui/components/AddLinksSheet.slint:53
+msgid "Add links"
+msgstr ""
+
+#: ui/components/AddLinksSheet.slint:69
+msgid "Paste"
+msgstr ""
+
+#: ui/components/AddLinksSheet.slint:89
+msgid "Paste links, or any text containing them"
+msgstr ""
+
+#: ui/components/AddLinksSheet.slint:95
+msgid "Links with spaces"
+msgstr ""
+
+#: ui/components/AddLinksSheet.slint:96
+msgid "A pasted link runs on through spaces, up to the next link or the end of its line"
+msgstr ""
+
+#: ui/components/AddLinksSheet.slint:101
+msgid "Each link is checked before it's added, so you can pick how to download it."
+msgstr ""
+
+#: ui/components/AddLinksSheet.slint:114
+msgid "Process"
+msgstr ""
+
+#: ui/components/BooksPage.slint:148
+msgid "Deleted"
+msgstr ""
+
+#: ui/components/BooksPage.slint:149
+msgid "Checking for new chapters…"
+msgstr ""
+
+#: ui/components/BooksPage.slint:150
+msgid "{n} chapter"
+msgid_plural "{n} chapters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/components/BooksPage.slint:158
+msgid "Part {} deleted"
+msgstr ""
+
+#: ui/components/BooksPage.slint:158
+msgid "Parts {} deleted"
+msgstr ""
+
+#: ui/components/BooksPage.slint:171
+msgid "Choose chapters"
+msgstr ""
+
+#: ui/components/BooksPage.slint:178
+msgid "Check for new chapters"
+msgstr ""
+
+#: ui/components/BooksPage.slint:186
+msgid "Save again"
+msgstr ""
+
+#: ui/components/BooksPage.slint:193
+msgid "Remove from Books"
+msgstr ""
+
+#: ui/components/BooksPage.slint:239
+msgid "Sort · Books"
+msgstr ""
+
+#: ui/components/BooksPage.slint:249
+msgid "Reset"
+msgstr ""
+
+#: ui/components/BooksPage.slint:257
+msgid "Sort by"
+msgstr ""
+
+#: ui/components/BooksPage.slint:262
+msgid "Date"
+msgstr ""
+
+#: ui/components/BooksPage.slint:267
+msgid "Title"
+msgstr ""
+
+#: ui/components/BooksPage.slint:272
+msgid "Author"
+msgstr ""
+
+#: ui/components/BooksPage.slint:281
+msgid "Size"
+msgstr ""
+
+#: ui/components/BooksPage.slint:286
+msgid "Chapters"
+msgstr ""
+
+#: ui/components/BooksPage.slint:295
+msgid "Ascending"
+msgstr ""
+
+#: ui/components/BooksPage.slint:300
+msgid "Descending"
+msgstr ""
+
+#: ui/components/BooksPage.slint:390
+msgid "Search books"
+msgstr ""
+
+#: ui/components/BooksPage.slint:428
+msgid "Books"
+msgstr ""
+
+#: ui/components/BooksPage.slint:464
+msgid "Stop checking"
+msgstr ""
+
+#: ui/components/BooksPage.slint:464
+msgid "Check all for new chapters"
+msgstr ""
+
+#: ui/components/BooksPage.slint:520
+msgid "Sort"
+msgstr ""
+
+#: ui/components/BooksPage.slint:548
+msgid "Back"
+msgstr ""
+
+#: ui/components/BooksPage.slint:647
+msgid "Checking books… {} of {}"
+msgstr ""
+
+#: ui/components/BooksPage.slint:710
+msgid "No books yet"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:128
+msgid "Locked"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:128
+msgid "Saved"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:234
+msgid "Choose files"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:239
+msgid "{} of {} selected"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:261
+msgid "Refreshing…"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:261
+msgid "Refresh"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:287
+msgid "None"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:287
+msgid "All"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:385
+msgid "New chapters as a new part"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:392
+msgid "Check for new chapters saves them in a file of their own, beside this one, which stays as it is: e-book apps keep your progress"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:393
+msgid "Check for new chapters makes this book again with them"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:398
+msgid "Ticked chapters that no part has are saved as a new part; a part with chapters unticked is made again without them"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:399
+msgid "The book is made again with the ticked chapters; ones fetched before aren't fetched again"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:400
+msgid "Unticked files that are saved already stay where they are"
+msgstr ""
+
+#: ui/components/ChooseFilesSheet.slint:404
+msgid "Download"
+msgstr ""
+
+#: ui/components/DownloadCards.slint:53
+msgid "{} of {}"
+msgstr ""
+
+#: ui/components/DownloadCards.slint:56
+msgid "Starting…"
+msgstr ""
+
+#: ui/components/DownloadCards.slint:234
+msgid "{} left"
+msgstr ""
+
+#: ui/components/DownloadCards.slint:269
+msgid "Queued · {} of {}"
+msgstr ""
+
+#: ui/components/DownloadCards.slint:270
+msgid "Added {}"
+msgstr ""
+
+#: ui/components/DownloadInfoSheet.slint:90
+msgid "Copied"
+msgstr ""
+
+#: ui/components/DownloadInfoSheet.slint:109
+msgid "Tap a link or a path to copy it"
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:27
+msgid "Speed limit"
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:33
+msgid "No limit"
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:49
+msgid "Connections per download"
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:62
+msgid "More can be faster; some servers refuse more than one or two."
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:67
+msgid "User agent"
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:72
+msgid "Default"
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:80
+msgid "Browser"
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:88
+msgid "Custom"
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:104
+msgid "Only used by direct downloads."
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:112
+msgid "Category folders"
+msgstr ""
+
+#: ui/components/DownloadOptionsEditor.slint:113
+msgid "Into Video, Music, Pictures, Documents… folders inside the save folder."
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:207
+msgid "Pause"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:207
+msgid "Resume"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:207
+msgid "Retry"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:224
+msgid "Rename"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:233
+msgid "Change folder"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:239
+msgid "Download options"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:241
+msgid "{n} connection"
+msgid_plural "{n} connections"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/components/DownloadOptionsSheet.slint:254
+msgid "Pick which of its files to download"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:259
+msgid "Refresh link"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:260
+msgid "Paste a new link if this one expired"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:270
+msgid "Get a new link in the browser"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:276
+msgid "Link copied"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:276
+msgid "Copy link"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:292
+msgid "Delete"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:312
+msgid "Saving restarts the download with these, carrying on from where it got to."
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:325
+msgid "Save"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:352
+msgid "File name"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:352
+msgid "New link"
+msgstr ""
+
+#: ui/components/DownloadOptionsSheet.slint:355
+msgid "A new link to the same file, e.g. after it expired. The download carries on from where it got to."
+msgstr ""
+
+#: ui/components/FolderBrowserSheet.slint:98
+msgid "Choose a folder"
+msgstr ""
+
+#: ui/components/FolderBrowserSheet.slint:121
+msgid "Up"
+msgstr ""
+
+#: ui/components/FolderBrowserSheet.slint:130
+msgid "No folders here"
+msgstr ""
+
+#: ui/components/FolderBrowserSheet.slint:152
+msgid "New folder's name"
+msgstr ""
+
+#: ui/components/FolderBrowserSheet.slint:158
+msgid "Create"
+msgstr ""
+
+#: ui/components/FolderBrowserSheet.slint:176
+msgid "New folder"
+msgstr ""
+
+#: ui/components/FolderBrowserSheet.slint:193
+msgid "Use this folder"
+msgstr ""
+
+#: ui/components/FolderFilesSheet.slint:68
+msgid "Missing"
+msgstr ""
+
+#: ui/components/FolderFilesSheet.slint:130
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/components/FolderFilesSheet.slint:130
+msgid "{n} missing"
+msgid_plural "{n} missing"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/components/FolderFilesSheet.slint:173
+msgid "Open folder"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:184
+msgid "Audio"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:184
+msgid "Video"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:406
+msgid "Bitrate for this one"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:406
+msgid "Quality for this one"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:419
+msgid "Same as the others"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:560
+msgid "New download"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:628
+msgid "Reading the chapter list: page {} of {}"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:629
+msgid "Checking link…"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:633
+msgid "Size unknown"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:644
+msgid "Download with"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:649
+msgid "Media"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:650
+msgid "Book"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:651
+msgid "Torrent"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:652
+msgid "Google Drive"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:655
+msgid "Direct"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:667
+msgid "Saved before · no new chapters"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:668
+msgid "Saved before · {n} new chapter"
+msgid_plural "Saved before · {n} new chapters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/components/LinkPreviewSheet.slint:676
+msgid "Author notes"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:681
+msgid "Images"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:686
+msgid "Images in author notes"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:692
+msgid "Small images"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:708
+msgid "Save as"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:712
+msgid "{} of {} as audio"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:744
+msgid "Audio format"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:759
+msgid "Video quality"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:759
+msgid "Quality"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:770
+msgid "Audio quality"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:791
+msgid "Items"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:791
+msgid "Files"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:796
+msgid "{} of {} selected · {} locked"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:908
+msgid "Folder name"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:919
+msgid "The MEGA folder's name"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:919
+msgid "The Drive folder's name"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:920
+msgid "The playlist's or post's name"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:920
+msgid "Chosen when the download starts"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:962
+msgid "Open in browser"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:971
+msgid "Spotify's own songs are protected: each one is downloaded from YouTube Music, the first song found for its title and artists"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:975
+msgid "For a page with its own download button: click it there, and the file downloads here"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:1020
+msgid "Save to"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:1059
+msgid "Change"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:1075
+msgid "Skip"
+msgstr ""
+
+#: ui/components/LinkPreviewSheet.slint:1081
+msgid "Update"
+msgstr ""
+
+#: ui/components/ListOptionsSheet.slint:102
+msgid "Sort & filter · {}"
+msgstr ""
+
+#: ui/components/ListOptionsSheet.slint:130
+msgid "Name"
+msgstr ""
+
+#: ui/components/ListOptionsSheet.slint:140
+msgid "Progress"
+msgstr ""
+
+#: ui/components/ListOptionsSheet.slint:160
+msgid "Show"
+msgstr ""
+
+#: ui/components/ListOptionsSheet.slint:180
+msgid "Folders"
+msgstr ""
+
+#: ui/components/ListOptionsSheet.slint:194
+msgid "Documents"
+msgstr ""
+
+#: ui/components/ListOptionsSheet.slint:199
+msgid "Archives"
+msgstr ""
+
+#: ui/components/ListOptionsSheet.slint:213
+msgid "Other"
+msgstr ""
+
+#: ui/components/NavBar.slint:273
+msgid "{}"
+msgstr ""
+
+#: ui/components/QuickDownloadSheet.slint:29
+msgid "Download now"
+msgstr ""
+
+#: ui/components/QuickDownloadSheet.slint:36
+msgid "{n} link"
+msgid_plural "{n} links"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/components/QuickDownloadSheet.slint:46
+msgid "Auto"
+msgstr ""
+
+#: ui/components/QuickDownloadSheet.slint:64
+msgid "Each link is checked first and downloaded the best way for it."
+msgstr ""
+
+#: ui/components/QuickDownloadSheet.slint:65
+msgid "Torrents and magnets always download as torrents."
+msgstr ""
+
+#: ui/components/QuickDownloadSheet.slint:75
+msgid "Later"
+msgstr ""
+
+#: ui/components/RangePicker.slint:76
+msgid "From"
+msgstr ""
+
+#: ui/components/RangePicker.slint:85
+msgid "To"
+msgstr ""
+
+#: ui/components/SearchBar.slint:73
+msgid "Close search"
+msgstr ""
+
+#: ui/components/SearchBar.slint:129
+msgid "Clear"
+msgstr ""
+
+#: ui/components/SearchBar.slint:175
+msgid "Searching links too"
+msgstr ""
+
+#: ui/components/SearchBar.slint:175
+msgid "Search links too"
+msgstr ""
+
+#: ui/components/SelectionActions.slint:85
+msgid "Info"
+msgstr ""
+
+#: ui/components/SelectionActions.slint:90
+msgid "Move up in the queue"
+msgstr ""
+
+#: ui/components/SelectionActions.slint:95
+msgid "Move down in the queue"
+msgstr ""
+
+#: ui/components/SelectionActions.slint:117
+msgid "Share files"
+msgstr ""
+
+#: ui/components/SelectionActions.slint:117
+msgid "Share links"
+msgstr ""
+
+#: ui/components/SelectionActions.slint:150
+msgid "Delete {n} download?"
+msgid_plural "Delete {n} downloads?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/components/SelectionActions.slint:159
+msgid "They're removed from the list and their files are deleted."
+msgstr ""
+
+#: ui/components/SelectionActions.slint:160
+msgid "They're removed from the list. Their files stay where they are."
+msgstr ""
+
+#: ui/components/SelectionActions.slint:181
+msgid "Also delete the files"
+msgstr ""
+
+#: ui/settings/SettingsPage.slint:65
+msgid "General"
+msgstr ""
+
+#: ui/settings/SettingsPage.slint:66
+msgid "Downloads"
+msgstr ""
+
+#: ui/settings/SettingsPage.slint:67
+msgid "Advanced"
+msgstr ""
+
+#: ui/settings/SettingsPage.slint:67
+msgid "About"
+msgstr ""
+
+#: ui/settings/SettingsPage.slint:68
+msgid "Cookies"
+msgstr ""
+
+#: ui/settings/SettingsPage.slint:69
+msgid "Appearance"
+msgstr ""
+
+#: ui/settings/SettingsPage.slint:73
+msgid "External packages"
+msgstr ""
+
+#: ui/settings/SettingsPage.slint:73
+msgid "Media tools"
+msgstr ""
+
+#: ui/settings/SettingsPage.slint:669
+msgid "Select a setting category"
+msgstr ""
+
+#: ui/settings/Sidebar.slint:169
+msgid "Change themes & accent color"
+msgstr ""
+
+#: ui/settings/Sidebar.slint:185
+msgid "Language, haptics"
+msgstr ""
+
+#: ui/settings/Sidebar.slint:201
+msgid "Folder, cookies, books, external packages"
+msgstr ""
+
+#: ui/settings/Sidebar.slint:217
+msgid "Download cache"
+msgstr ""
+
+#: ui/settings/Sidebar.slint:234
+msgid "Version, developer, source code"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:80
+msgid "Install"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:80
+msgid "Restart"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:81
+msgid "Open"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:82
+msgid "Check"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:113
+msgid "Version {}"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:119
+msgid "A download manager for files, torrents, media and web novels, built with Rust and Slint."
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:155
+msgid "Updates"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:161
+msgid "Checking…"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:162
+msgid "Eddy is up to date"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:163
+msgid "Eddy {} is out · {}"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:164
+msgid "Eddy {} is out"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:165
+msgid "Downloading… {}%"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:166
+msgid "Downloaded · tap to install"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:166
+msgid "Downloaded · Eddy restarts to finish, pausing its downloads"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:167
+msgid "Couldn't check for updates"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:208
+msgid "Check when Eddy opens"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:209
+msgid "Once a day at most, on GitHub. Nothing is downloaded until you ask"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:217
+msgid "Pre-releases too"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:218
+msgid "Test versions, out before a release"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:229
+msgid "Developer"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:238
+msgid "Source code"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:270
+msgid "Slint {} · slint.dev"
+msgstr ""
+
+#: ui/settings/pages/AboutSettings.slint:283
+msgid "This app logo's font is Pacifico, under the SIL Open Font License."
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:61
+msgid "Link previews' thumbnails and info, downloaded installers, temporary files."
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:62
+msgid "Link previews' thumbnails and info, temporary files."
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:67
+msgid "Clearing…"
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:68
+msgid "Measuring…"
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:69
+msgid "{} · can be cleared once downloads finish"
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:118
+msgid "Book images"
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:124
+msgid "Pictures fetched for books, kept so a book made again has them. Cleared, they're fetched again then; ones their sites no longer have are gone."
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:167
+msgid "Your downloaded files are not deleted."
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:173
+msgid "Debug"
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:178
+msgid "Show resource usage"
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:179
+msgid "Eddy's memory and CPU use, at the top of the screen."
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:187
+msgid "Thread names"
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:188
+msgid "Eddy's threads by name in the overlay, and the busiest ones' CPU, to see whose it is."
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:198
+msgid "Save logs to Downloads"
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:199
+msgid "In Download/Eddy/logs, where other apps can read them. They list the links you download."
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:223
+msgid "Logs"
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:229
+msgid "What went wrong with downloads and link checks, to send with a bug report."
+msgstr ""
+
+#: ui/settings/pages/AdvancedSettings.slint:243
+msgid "Share"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:109
+msgid "System Accent"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:215
+msgid "Theme Mode"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:223
+msgid "System Default"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:234
+msgid "Light Mode"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:245
+msgid "Dark Mode"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:286
+msgid "Accent Color"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:306
+msgid "Muted Red"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:315
+msgid "Orange"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:324
+msgid "Yellow"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:333
+msgid "Lime"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:342
+msgid "Green"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:351
+msgid "Teal"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:360
+msgid "Blue"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:369
+msgid "Purple"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:378
+msgid "Pink"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:388
+msgid "Greyscale"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:409
+msgid "Pairs"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:417
+msgid "Sunset"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:427
+msgid "Lagoon"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:437
+msgid "Meadow"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:447
+msgid "Berry"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:457
+msgid "Dusk"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:495
+msgid "Color"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:589
+msgid "AMOLED Pure Black"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:600
+msgid "Use true black backgrounds for OLED displays"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:665
+msgid "Tap to pick a primary color"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:688
+msgid "Font"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:690
+msgid "System font"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:692
+msgid "The font your phone uses"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:721
+msgid "Choose font"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:729
+msgid "None: the system font"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:730
+msgid "None: Eddy's own"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:749
+msgid "Navigation"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:783
+msgid "Top Navigation Bar"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:794
+msgid "Show the tabs under the header instead of at the bottom"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:815
+msgid "Animated Downloading tab"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:816
+msgid "Its icon moves while something downloads. Off saves battery: the screen isn't redrawn for it."
+msgstr ""
+
+#: ui/settings/pages/BookSettings.slint:33
+msgid "The author's notes before or after a chapter."
+msgstr ""
+
+#: ui/settings/pages/BookSettings.slint:42
+msgid "Pictures in chapters. Without them, books are smaller."
+msgstr ""
+
+#: ui/settings/pages/BookSettings.slint:51
+msgid "Banners and buttons in the notes, usually not worth keeping."
+msgstr ""
+
+#: ui/settings/pages/BookSettings.slint:61
+msgid "Asks for smaller versions where the site has them. Animated GIFs are saved as a still either way, as e-book apps don't play them."
+msgstr ""
+
+#: ui/settings/pages/BookSettings.slint:71
+msgid "Updates save new chapters in a file of their own, beside the book, instead of making the book again. E-book apps that know books by their contents keep your progress."
+msgstr ""
+
+#: ui/settings/pages/BookSettings.slint:83
+msgid "Books are saved as EPUB, read by most e-book apps."
+msgstr ""
+
+#: ui/settings/pages/CookiesSettings.slint:43
+msgid "Couldn't read that file"
+msgstr ""
+
+#: ui/settings/pages/CookiesSettings.slint:44
+msgid "No cookies in that: paste a cookies.txt or a cookie extension's JSON export"
+msgstr ""
+
+#: ui/settings/pages/CookiesSettings.slint:45
+msgid "Couldn't save the cookies"
+msgstr ""
+
+#: ui/settings/pages/CookiesSettings.slint:46
+msgid "No cookies saved"
+msgstr ""
+
+#: ui/settings/pages/CookiesSettings.slint:47
+msgid "{n} cookie"
+msgid_plural "{n} cookies"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/settings/pages/CookiesSettings.slint:57
+msgid "Paste a cookies.txt here, or a cookie extension's JSON export"
+msgstr ""
+
+#: ui/settings/pages/CookiesSettings.slint:74
+msgid "From file"
+msgstr ""
+
+#: ui/settings/pages/CookiesSettings.slint:90
+msgid "Undo changes"
+msgstr ""
+
+#: ui/settings/pages/CookiesSettings.slint:97
+msgid "Remove cookies"
+msgstr ""
+
+#: ui/settings/pages/CookiesSettings.slint:114
+msgid "Only on this device: they're sent to the sites they're for, nowhere else."
+msgstr ""
+
+#: ui/settings/pages/DownloadSettings.slint:66
+msgid "Download Location"
+msgstr ""
+
+#: ui/settings/pages/DownloadSettings.slint:109
+msgid "All files access"
+msgstr ""
+
+#: ui/settings/pages/DownloadSettings.slint:117
+msgid "Downloads go straight into any folder you pick."
+msgstr ""
+
+#: ui/settings/pages/DownloadSettings.slint:118
+msgid "Lets downloads go straight into any folder. Without it, folders outside Download and Documents get the files copied in once they finish."
+msgstr ""
+
+#: ui/settings/pages/DownloadSettings.slint:189
+msgid "Paste or pick a cookies.txt from your browser, for sites that need you logged in."
+msgstr ""
+
+#: ui/settings/pages/DownloadSettings.slint:255
+msgid "Default download settings"
+msgstr ""
+
+#: ui/settings/pages/DownloadSettings.slint:315
+msgid "Web novel download options"
+msgstr ""
+
+#: ui/settings/pages/DownloadSettings.slint:375
+msgid "Manage external packages"
+msgstr ""
+
+#: ui/settings/pages/DownloadSettings.slint:375
+msgid "Manage media tools"
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:57
+msgid "Queue"
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:69
+msgid "Downloads at once"
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:83
+msgid "Every download starts straight away."
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:84
+msgid "Others wait in Queued and start, oldest first, as these finish."
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:99
+msgid "If a file already exists"
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:103
+msgid "Keep both"
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:111
+msgid "Replace"
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:121
+msgid "The old one is replaced by the new download."
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:122
+msgid "The new one gets a number: \"name (1)\"."
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:130
+msgid "Each download"
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:154
+msgid "A download's own options can change these for it."
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:159
+msgid "Links and app"
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:172
+msgid "Quit when done"
+msgstr ""
+
+#: ui/settings/pages/DownloadingSettings.slint:173
+msgid "Eddy closes once its downloads are finished, if it's in the background"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:63
+msgid "Language"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:197
+msgid "Open magnet links and torrents"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:204
+msgid "Click to make Eddy the app that opens magnet links and .torrent files."
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:246
+msgid "Browser extension"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:253
+msgid "Click to let the Eddy extension for Chrome, Edge, Brave, Vivaldi and Firefox send their downloads here, with their cookies."
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:300
+msgid "Haptic Feedback"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:307
+msgid "Enable haptic feedback for some actions"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:321
+msgid "Backup"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:356
+msgid "Back up"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:363
+msgid "Save your settings and download list to a file in your download folder's Backups. Downloaded files and cookies are not included."
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:404
+msgid "Restore"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:412
+msgid "Restore from the newest backup in Eddy's Backups folder. This does not remove current downloaded files."
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:413
+msgid "Restore from a prior backup. This does not remove current downloaded files."
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:425
+msgid "Include saved chapters"
+msgstr ""
+
+#: ui/settings/pages/GeneralSettings.slint:426
+msgid "Also back up the book chapters Eddy has already fetched, so they do not need fetching again. This can make backups large."
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:18
+msgid "Eddy's browser"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:19
+msgid "Get"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:49
+msgid "Runs yt-dlp and gallery-dl"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:49
+msgid "Runs yt-dlp"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:50
+msgid "Downloads media from most sites"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:51
+msgid "Downloads galleries: image boards, art and photo sites"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:52
+msgid "Joins video and audio, converts to audio, saves streams"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:53
+msgid "Opens pages behind bot checks, and pages whose file comes from a click"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:54
+msgid "Optional: helps with YouTube and Instagram"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:60
+msgid "Not installed · {}"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:61
+msgid "Installed · {}"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:62
+msgid "Update: {} → {} · {}"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:65
+msgid "Not available for this device"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:66
+msgid "Installing…"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:67
+msgid "Needs Python: install it above"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:68
+msgid "Couldn't check for packages"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:164
+msgid "Update {}?"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:164
+msgid "Download {}?"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:171
+msgid "Eddy gets the newest {} ({})."
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:174
+msgid "Eddy downloads it and what it needs from PyPI and keeps them in its own folder. Python runs it."
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:178
+msgid "Eddy downloads its installer ({}) from YTDLnis's packages on GitHub. Android then asks you whether to install it."
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:179
+msgid "Eddy downloads it ({}) from GitHub and keeps it in its own folder."
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:226
+msgid "YTDLnis's packages"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:244
+msgid "Media from most sites needs these. They're separate apps, YTDLnis's packages: Eddy can fetch one for you, and you install it."
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:245
+msgid "Media from most sites needs these. Eddy can install them in its own folder; copies you already have are used too."
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:252
+msgid "Downloaders"
+msgstr ""
+
+#: ui/settings/pages/PackageSettings.slint:268
+msgid "They come with Eddy; newer versions are downloaded from PyPI and used from then on."
+msgstr ""

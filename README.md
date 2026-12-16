@@ -60,7 +60,8 @@ that off; pre-releases only if you ask) and downloads it when you say: Android's
 its APK, and on Windows, Linux and macOS Eddy swaps its own program (or app) for the new one and
 starts again. On iOS it opens the release's page.
 English and French. The French translation was written by an AI model, not a translator, and
-hasn't been checked by a native speaker: corrections are welcome.
+hasn't been checked by a native speaker: corrections are welcome. New languages start from the
+template in `lang/eddy-ui.pot` (see `lang/README.md`).
 
 ## Eddy's browser and your browser
 
