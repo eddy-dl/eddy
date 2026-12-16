@@ -67,6 +67,11 @@ pub async fn book(url: &str) -> Result<Book, String> {
 fn not_the_page(url: &str, html: &str) -> String {
     log::warn!("{url}: not the page ({} characters, titled {:?}; saved as ranobes-page.html beside the logs)", html.len(), fetch::title_of(html));
     crate::logs::save("ranobes-page.html", html);
+    // Not a check to solve: Ranobes turned Eddy away for asking too often
+    // (usually caught by the fetch layer first; see fetch::rate_limited).
+    if fetch::rate_limited(html) {
+        return "Ranobes has limited access for now (too many requests); try again in a while".to_string();
+    }
     "Ranobes showed a check instead of the page (its picture puzzle?): open the book in a browser, solve it, then try again".to_string()
 }
 

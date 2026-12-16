@@ -9,6 +9,8 @@ export component NavIcon inherits Rectangle {
     in property <int> icon_type; // 0 = Downloading, 1 = Stopped, 2 = Completed
     in property <bool> is_active;
     in property <bool> is_downloading: false;
+    // A count badge (MD3) at the icon's top-right corner; 0 is none.
+    in property <int> badge: 0;
     in property <color> icon_color;
     in property <color> cutout_color;
 
@@ -263,6 +265,33 @@ export component NavIcon inherits Rectangle {
                 + "M9.75 " + (completed_icon.arrow_tip - 2.25).to-string-unlocalized() + "l2.25 2.25l2.25 -2.25";
         }
     }
+
+    // Count badge on the icon's top-right corner, styled as the pending
+    // links badge (app.slint): MD3's error and on-error colours, not a
+    // solid red, ringed in the bar's own colour (both bars sit on surface).
+    if root.badge > 0: Rectangle {
+        property <string> label: root.badge > 99 ? "99+" : @tr("{}", root.badge);
+        width: Math.max(22px, badge_label.preferred-width + 12px);
+        height: 22px;
+        border-radius: 11px;
+        x: 24px - self.width + 6px;
+        y: -6px;
+        background: ThemeSettings.is_dark ? #F2B8B5 : #B3261E;
+        border-width: 2px;
+        border-color: ThemeSettings.surface;
+        animate width { duration: 150ms; }
+
+        badge_label := Text {
+            text: parent.label;
+            font-size: 11px;
+            font-weight: 700;
+            color: ThemeSettings.is_dark ? #601410 : #FFFFFF;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            width: 100%;
+            height: 100%;
+        }
+    }
 }
 
 // Wraps a navigation bar so sideways swipes on it switch tabs, reporting the
@@ -293,6 +322,8 @@ export component BottomNavButton inherits Rectangle {
     in property <int> icon_type; // 0 = Downloading, 1 = Stopped, 2 = Completed
     in property <bool> is_active;
     in property <bool> is_downloading: false;
+    // The Downloading tab's count badge (0 for none; see NavIcon).
+    in property <int> badge: 0;
 
     callback clicked();
 
@@ -329,6 +360,7 @@ export component BottomNavButton inherits Rectangle {
                 icon_type: root.icon_type;
                 is_active: root.is_active;
                 is_downloading: root.is_downloading;
+                badge: root.badge;
                 icon_color: root.is_active ? ThemeSettings.on_secondary_container : ThemeSettings.text_color;
                 cutout_color: ThemeSettings.secondary_container;
             }
@@ -374,6 +406,8 @@ export component BottomNavButton inherits Rectangle {
 export component TopNavBar inherits Rectangle {
     in property <int> active_tab;
     in property <bool> is_downloading: false;
+    // The Downloading tab's count badge (0 for none; see NavIcon).
+    in property <int> downloading_count: 0;
 
     callback tab_selected(int);
 
@@ -394,6 +428,7 @@ export component TopNavBar inherits Rectangle {
                     icon_type: tab;
                     is_active: root.active_tab == tab;
                     is_downloading: tab == 0 && root.is_downloading;
+                    badge: tab == 0 ? root.downloading_count : 0;
                     icon_color: self.is_active ? ThemeSettings.primary_accent : ThemeSettings.text_color;
                     cutout_color: ThemeSettings.surface;
                 }

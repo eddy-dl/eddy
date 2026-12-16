@@ -426,6 +426,8 @@ fn update_book(id: i64, quiet: bool) {
     if !CHECKING.with(|c| c.borrow_mut().insert(id)) {
         return;
     }
+    // A fresh check supersedes a stopped run's say-so for this book.
+    UPDATE_CANCELLED.with(|c| c.borrow_mut().remove(&id));
     refresh_now();
     if !quiet {
         crate::platform::show_toast("Checking for new chapters…");
@@ -434,16 +436,25 @@ fn update_book(id: i64, quiet: bool) {
         let result = crate::novels::book(&request.url).await;
         let _ = slint::invoke_from_event_loop(move || {
             CHECKING.with(|c| c.borrow_mut().remove(&id));
+            note_update_all_done(id);
             // The next queued book gets its turn.
             pump_book_updates();
             refresh_now();
+            // Stopped by hand (cancel_update_all): this fetch saves nothing.
+            let cancelled = UPDATE_CANCELLED.with(|c| c.borrow_mut().remove(&id));
             let book = match result {
                 Ok(book) => book,
                 Err(e) => {
                     log::warn!("couldn't check {} for new chapters: {e}", request.url);
+                    if cancelled {
+                        return;
+                    }
                     return crate::platform::show_toast(&format!("Couldn't check: {e}"));
                 }
             };
+            if cancelled {
+                return;
+            }
             // Locked ones (early access) can't be saved yet, so don't count.
             let new = book.chapters.iter().skip(chapters.unwrap_or(0)).filter(|c| !c.locked).count();
             if new == 0 {
@@ -528,6 +539,67 @@ fn book_check_concurrency() -> usize {
 /// Starts queued book checks while there's room (see
 /// `book_check_concurrency`). Call when a check finishes, when the
 /// download limit changes, and after "Update all" queues its books.
+/// Shows an "Update all" run's progress on the Books page.
+fn set_update_all_progress(total: usize, done: usize) {
+    if let Some(ui) = APP.with(|app| app.borrow().as_ref().and_then(|w| w.upgrade())) {
+        let library = ui.global::<crate::Library>();
+        library.set_update_all_total(total as i32);
+        library.set_update_all_done(done as i32);
+    }
+}
+
+/// A run of checks gained books (or, at its end, is forgotten).
+fn note_update_all_started(ids: &[i64]) {
+    // A new run supersedes a stopped one's say-so for these books.
+    UPDATE_CANCELLED.with(|c| {
+        let mut c = c.borrow_mut();
+        for id in ids {
+            c.remove(id);
+        }
+    });
+    UPDATE_RUN.with(|run| {
+        let (total, done, pending) = &mut *run.borrow_mut();
+        *total += ids.len();
+        pending.extend(ids.iter().copied());
+        set_update_all_progress(*total, *done);
+    });
+}
+
+/// One of a run's books has been checked (however it went).
+fn note_update_all_done(id: i64) {
+    UPDATE_RUN.with(|run| {
+        let (total, done, pending) = &mut *run.borrow_mut();
+        if pending.remove(&id) {
+            *done += 1;
+            if pending.is_empty() {
+                (*total, *done) = (0, 0);
+            }
+            set_update_all_progress(*total, *done);
+        }
+    });
+}
+
+/// Stops an "Update all" run (the ✕ in its button's place): books still
+/// waiting are dropped, ones being checked finish their fetch in the
+/// background but save nothing (`update_book`'s completion), and the
+/// progress line goes away at once.
+pub fn cancel_update_all() {
+    UPDATE_QUEUE.with(|q| q.borrow_mut().clear());
+    UPDATE_RUN.with(|run| {
+        let (total, done, pending) = &mut *run.borrow_mut();
+        let checking = CHECKING.with(|c| c.borrow().clone());
+        UPDATE_CANCELLED.with(|c| {
+            c.borrow_mut().extend(pending.iter().copied().filter(|id| checking.contains(id)));
+        });
+        pending.clear();
+        *total = 0;
+        *done = 0;
+        set_update_all_progress(0, 0);
+    });
+    crate::platform::show_toast("Stopped checking books");
+    refresh_now();
+}
+
 fn pump_book_updates() {
     loop {
         if CHECKING.with(|c| c.borrow().len()) >= book_check_concurrency() {
@@ -537,6 +609,11 @@ fn pump_book_updates() {
             return;
         };
         update_book(id, true);
+        // Not started (its download's gone, or it's being checked already):
+        // it counts as checked for the run it's part of.
+        if !CHECKING.with(|c| c.borrow().contains(&id)) {
+            note_update_all_done(id);
+        }
     }
 }
 
@@ -558,27 +635,55 @@ pub fn update_all_books() {
             targets.push(d.id);
         }
     }
-    let (queued, any_checking) = UPDATE_QUEUE.with(|q| {
+    let (added, any_checking) = UPDATE_QUEUE.with(|q| {
         let mut q = q.borrow_mut();
         let checking = CHECKING.with(|c| c.borrow().clone());
-        let mut queued = 0;
+        let mut added = Vec::new();
         for id in &targets {
             if !checking.contains(id) && !q.contains(id) {
                 q.push_back(*id);
-                queued += 1;
+                added.push(*id);
             }
         }
-        (queued, targets.iter().any(|id| checking.contains(id)))
+        (added, targets.iter().any(|id| checking.contains(id)))
     });
-    if queued == 0 {
+    if added.is_empty() {
         crate::platform::show_toast(if any_checking { "Already checking" } else { "No books to check" });
         return;
     }
-    crate::platform::show_toast(&match queued {
+    note_update_all_started(&added);
+    crate::platform::show_toast(&match added.len() {
         1 => "Checking 1 book for new chapters…".to_string(),
         n => format!("Checking {n} books for new chapters…"),
     });
     pump_book_updates();
+}
+
+/// Moves a queued download one place up (toward starting next) or down
+/// the queue: the queue is FIFO by when each was added (as `pump` starts
+/// them, and as the cards show their place), so bumping asks for one
+/// second past its neighbour. Kept in its saved record.
+fn bump_queue(id: i64, up: bool) {
+    with_entries(|entries| {
+        let mut queued: Vec<usize> = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.saved.state == State::Queued)
+            .map(|(i, _)| i)
+            .collect();
+        queued.sort_by_key(|&i| (entries[i].saved.added, entries[i].id));
+        let Some(pos) = queued.iter().position(|&i| entries[i].id == id) else {
+            return;
+        };
+        let Some(&neighbor) = queued.get(pos.wrapping_add(if up { usize::MAX } else { 1 })) else {
+            return;
+        };
+        let neighbor_added = entries[neighbor].saved.added;
+        let entry = &mut entries[queued[pos]];
+        entry.saved.added = if up { neighbor_added.saturating_sub(1) } else { neighbor_added + 1 };
+        save(entry);
+    });
+    refresh_now();
 }
 
 /// Downloads waiting their turn.
@@ -2403,7 +2508,9 @@ pub fn install(ui: &DownloaderApp) {
             }
             picked
         };
-        sync(&downloading, pick(&[DownloadState::Active, DownloadState::Queued], &options.get_downloading()));
+        let downloading_items = pick(&[DownloadState::Active, DownloadState::Queued], &options.get_downloading());
+        ui.set_downloading_count(downloading_items.len() as i32);
+        sync(&downloading, downloading_items);
         sync(&stopped, pick(&[DownloadState::Paused, DownloadState::Failed, DownloadState::Cancelled], &options.get_stopped()));
         sync(&completed, pick(&[DownloadState::Completed], &options.get_completed()));
         // The Books page's rows only change on screen while it's shown
@@ -2460,6 +2567,13 @@ thread_local! {
     static CHECKING: std::cell::RefCell<std::collections::HashSet<i64>> = std::cell::RefCell::new(std::collections::HashSet::new());
     /// Books waiting their turn for a check ("Update all" on the Books page).
     static UPDATE_QUEUE: std::cell::RefCell<std::collections::VecDeque<i64>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+    /// An "Update all" run: its books (total, checked, still to check),
+    /// for the Books page's progress line.
+    static UPDATE_RUN: std::cell::RefCell<(usize, usize, std::collections::HashSet<i64>)> =
+        std::cell::RefCell::new((0, 0, std::collections::HashSet::new()));
+    /// Books whose in-flight check a stopped run must not save from.
+    static UPDATE_CANCELLED: std::cell::RefCell<std::collections::HashSet<i64>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
     /// The app, for the folder sheet `open` fills in.
     static APP: std::cell::RefCell<Option<slint::Weak<DownloaderApp>>> = const { std::cell::RefCell::new(None) };
 }
@@ -2515,6 +2629,8 @@ pub fn act(ids: &[i32], action: SelectionAction, delete_files: bool) {
             SelectionAction::Resume => resume(id),
             SelectionAction::Cancel => cancel(id),
             SelectionAction::Delete => delete(id, delete_files),
+            SelectionAction::MoveUp => bump_queue(id, true),
+            SelectionAction::MoveDown => bump_queue(id, false),
             SelectionAction::Share | SelectionAction::Info => {}
         }
     }
@@ -2731,7 +2847,7 @@ fn matches_search(item: &DownloadItem, words: &[&str], links: bool) -> bool {
 
 /// Every download as the lists show it, with live progress.
 fn items() -> Vec<Row> {
-    with_entries(|entries| {
+    let mut rows: Vec<Row> = with_entries(|entries| {
         entries
             .iter_mut()
             .map(|entry| {
@@ -2767,7 +2883,22 @@ fn items() -> Vec<Row> {
                 Row { item: view(entry, state), added: entry.saved.added, ended: entry.saved.ended, size: entry.saved.total }
             })
             .collect()
-    })
+    });
+    // Queued places, in the order they start (FIFO by when added, as
+    // `pump` takes them): the card shows "Queued · 2 of 5".
+    let mut queued: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.item.state == DownloadState::Queued)
+        .map(|(i, _)| i)
+        .collect();
+    queued.sort_by_key(|&i| (rows[i].added, rows[i].item.id));
+    let total = queued.len() as i32;
+    for (pos, &i) in queued.iter().enumerate() {
+        rows[i].item.queue_pos = pos as i32 + 1;
+        rows[i].item.queue_total = total;
+    }
+    rows
 }
 
 /// Bytes per second since the last look, for work that doesn't say.
@@ -2844,6 +2975,8 @@ fn view(entry: &Entry, state: State) -> DownloadItem {
         checking: CHECKING.with(|c| c.borrow().contains(&entry.id)),
         browser_page: saved.request.browser.as_ref().map(|b| b.page.clone()).unwrap_or_default().into(),
         options: options_of(&saved.request.settings),
+        queue_pos: 0,
+        queue_total: 0,
     }
 }
 

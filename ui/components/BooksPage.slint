@@ -104,6 +104,10 @@ component BookCard inherits Rectangle {
                     height: 100%;
                     image-fit: cover;
                 }
+                // Tapping the cover previews it, full size.
+                if root.book.cover.width > 0: TouchArea {
+                    clicked => { Library.cover_tapped(root.book.key); }
+                }
             }
         }
 
@@ -369,6 +373,9 @@ export component BooksPage inherits Rectangle {
         // Top bar, as Settings has it: back, the title, then sort; on iOS
         // an accent chevron and "Back", the title centred, as iOS's own.
         Rectangle {
+            // Above the list below: the buttons' hold hints overflow onto
+            // it and must paint over the first card, as the main header does.
+            z: 1;
             height: root.search_open ? 48px : 40px;
             vertical-stretch: 0;
 
@@ -426,7 +433,8 @@ export component BooksPage inherits Rectangle {
                     horizontal-stretch: 1;
                 }
 
-                // Update all: check every book for new chapters.
+                // Update all: check every book for new chapters; while a
+                // run goes, ✕ in its place stops it.
                 if Library.books.length > 0: Rectangle {
                     width: 40px;
                     height: 40px;
@@ -435,7 +443,7 @@ export component BooksPage inherits Rectangle {
                         : update_ta.has-hover ? ThemeSettings.hover_color : transparent;
 
                     Image {
-                        source: @image-url("../icons/rounded/refresh.svg");
+                        source: Library.update_all_total > 0 ? @image-url("../icons/rounded/close.svg") : @image-url("../icons/rounded/refresh.svg");
                         width: 24px;
                         height: 24px;
                         colorize: ThemeSettings.text_color.transparentize(25%);
@@ -443,8 +451,20 @@ export component BooksPage inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                     }
 
-                    update_ta := TouchArea {
-                        clicked => { Library.update_all(); }
+                    update_ta := HoldTouchArea {
+                        clicked => {
+                            if (Library.update_all_total > 0) {
+                                Library.cancel_update_all();
+                            } else {
+                                Library.update_all();
+                            }
+                        }
+                    }
+                    HintBubble {
+                        text: Library.update_all_total > 0 ? @tr("Stop checking") : @tr("Check all for new chapters");
+                        shown: update_ta.holding;
+                        x: parent.width - self.width;
+                        y: parent.height + 8px;
                     }
                 }
 
@@ -465,8 +485,14 @@ export component BooksPage inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                     }
 
-                    search_ta := TouchArea {
+                    search_ta := HoldTouchArea {
                         clicked => { root.open_search(); }
+                    }
+                    HintBubble {
+                        text: @tr("Search");
+                        shown: search_ta.holding;
+                        x: parent.width - self.width;
+                        y: parent.height + 8px;
                     }
                 }
 
@@ -487,8 +513,14 @@ export component BooksPage inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                     }
 
-                    sort_ta := TouchArea {
+                    sort_ta := HoldTouchArea {
                         clicked => { root.sort_open = true; }
+                    }
+                    HintBubble {
+                        text: @tr("Sort");
+                        shown: sort_ta.holding;
+                        x: parent.width - self.width;
+                        y: parent.height + 8px;
                     }
                 }
             }
@@ -530,29 +562,48 @@ export component BooksPage inherits Rectangle {
                     color: ThemeSettings.text_color;
                     vertical-alignment: center;
                 }
-                // Update all, in the accent, beside Search.
+                // Update all, in the accent, beside Search; while a run
+                // goes, ✕ in its place stops it.
                 if Library.books.length > 0: Rectangle {
                     x: parent.width - 120px;
                     width: 40px;
                     height: 100%;
 
-                    ios_update_ta := TouchArea {
-                        clicked => { Library.update_all(); }
+                    ios_update_ta := HoldTouchArea {
+                        clicked => {
+                            if (Library.update_all_total > 0) {
+                                Library.cancel_update_all();
+                            } else {
+                                Library.update_all();
+                            }
+                        }
+                    }
+                    HintBubble {
+                        text: Library.update_all_total > 0 ? @tr("Stop checking") : @tr("Check all for new chapters");
+                        shown: ios_update_ta.holding;
+                        x: parent.width - self.width;
+                        y: parent.height + 8px;
                     }
                     Image {
                         x: 8px;
                         y: (parent.height - self.height) / 2;
                         width: 24px;
                         height: 24px;
-                        source: @image-url("../icons/rounded/refresh.svg");
+                        source: Library.update_all_total > 0 ? @image-url("../icons/rounded/close.svg") : @image-url("../icons/rounded/refresh.svg");
                         colorize: ThemeSettings.primary_accent.transparentize(ios_update_ta.pressed ? 60% : 0%);
                     }
                 }
                 // Search, in the accent, beside Sort.
-                ios_search_ta := TouchArea {
+                ios_search_ta := HoldTouchArea {
                     x: parent.width - 80px;
                     width: 40px;
                     clicked => { root.open_search(); }
+                }
+                HintBubble {
+                    text: @tr("Search");
+                    shown: ios_search_ta.holding;
+                    x: parent.width - 40px - self.width;
+                    y: 48px;
                 }
                 Image {
                     x: parent.width - 72px;
@@ -563,10 +614,16 @@ export component BooksPage inherits Rectangle {
                     colorize: ThemeSettings.primary_accent.transparentize(ios_search_ta.pressed ? 60% : 0%);
                 }
                 // Sort, in the accent, as iOS's bar buttons are.
-                ios_sort_ta := TouchArea {
+                ios_sort_ta := HoldTouchArea {
                     x: parent.width - self.width;
                     width: 40px;
                     clicked => { root.sort_open = true; }
+                }
+                HintBubble {
+                    text: @tr("Sort");
+                    shown: ios_sort_ta.holding;
+                    x: parent.width - self.width;
+                    y: 48px;
                 }
                 Image {
                     x: parent.width - 32px;
@@ -575,6 +632,36 @@ export component BooksPage inherits Rectangle {
                     height: 24px;
                     source: @image-url("../icons/rounded/sort.svg");
                     colorize: ThemeSettings.primary_accent.transparentize(ios_sort_ta.pressed ? 60% : 0%);
+                }
+            }
+        }
+
+        // "Update all"'s progress, while it's checking.
+        if Library.update_all_total > 0 && Library.update_all_done < Library.update_all_total: Rectangle {
+            height: 24px;
+            vertical-stretch: 0;
+
+            Text {
+                x: 16px;
+                y: 3px;
+                text: @tr("Checking books… {} of {}", Library.update_all_done, Library.update_all_total);
+                font-size: 12px;
+                color: ThemeSettings.text_color.transparentize(35%);
+            }
+
+            Rectangle {
+                y: parent.height - 4px;
+                width: 100%;
+                height: 4px;
+                border-radius: 2px;
+                background: ThemeSettings.text_color.transparentize(90%);
+
+                Rectangle {
+                    width: parent.width * (Library.update_all_done * 1.0 / Library.update_all_total);
+                    height: 100%;
+                    border-radius: 2px;
+                    background: ThemeSettings.primary_accent;
+                    animate width { duration: 250ms; easing: ease-out; }
                 }
             }
         }
@@ -590,6 +677,14 @@ export component BooksPage inherits Rectangle {
             ListView {
                 width: 100%;
                 height: 100%;
+                // As on the download lists: a search narrowing the books
+                // while scrolled down must not leave the viewport past
+                // the (now shorter) end, blank until the next scroll.
+                changed content-height => {
+                    if (self.content-y < -Math.max(0px, self.content-height - self.height)) {
+                        self.content-y = -Math.max(0px, self.content-height - self.height);
+                    }
+                }
 
                 for book[i] in Library.books: Rectangle {
                     height: (i == 0 ? 8px : 4px) + 106px + 4px
@@ -617,6 +712,38 @@ export component BooksPage inherits Rectangle {
                 font-size: 14px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
+            }
+        }
+    }
+
+    // A book's cover, full size (its thumbnail tapped): tap away or Back.
+    if Library.preview_open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #00000090;
+
+        TouchArea {
+            clicked => { Library.preview_open = false; }
+        }
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+
+            Text {
+                text: Library.preview_title;
+                font-size: 18px;
+                font-weight: 600;
+                color: white;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            Image {
+                source: Library.preview_cover;
+                image-fit: contain;
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
             }
         }
     }

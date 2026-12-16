@@ -189,6 +189,22 @@ fn unescape(text: &str) -> String {
     text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }
 
+/// A book's full-size cover (for the preview its thumbnail opens), not
+/// the thumbnail the page lists with.
+fn full_cover(site: Site, id: &str) -> slint::Image {
+    let Some(path) = cover_path(site, id) else {
+        return slint::Image::default();
+    };
+    let written = std::fs::metadata(&path).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+    COVERS.with(|covers| {
+        covers
+            .borrow_mut()
+            .entry((path.clone(), written))
+            .or_insert_with(|| slint::Image::load_from_path(&path).unwrap_or_default())
+            .clone()
+    })
+}
+
 fn cover(site: Site, id: &str) -> slint::Image {
     let Some(path) = cover_path(site, id) else {
         return slint::Image::default();
@@ -274,6 +290,28 @@ pub fn install(ui: &DownloaderApp) {
         }
     });
     library.on_update_all(|| crate::downloads::update_all_books());
+    library.on_cancel_update_all(|| crate::downloads::cancel_update_all());
+    let ui_weak = ui.as_weak();
+    library.on_cover_tapped(move |wanted| {
+        let wanted = wanted.to_string();
+        let found = with_books(|books| {
+            books
+                .iter()
+                .find(|b| key(b.site, &b.id) == wanted)
+                .map(|b| (b.site, b.id.clone(), b.title.clone()))
+        });
+        let Some((site, id, title)) = found else { return };
+        let image = full_cover(site, &id);
+        if image.size().width == 0 {
+            return;
+        }
+        if let Some(ui) = ui_weak.upgrade() {
+            let library = ui.global::<Library>();
+            library.set_preview_title(title.into());
+            library.set_preview_cover(image);
+            library.set_preview_open(true);
+        }
+    });
     refresh(ui);
 }
 

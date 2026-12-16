@@ -39,7 +39,7 @@ pub fn install(ui: &DownloaderApp) {
             1 => ui.get_stopped_items(),
             _ => ui.get_completed_items(),
         };
-        let mut counts = [0; 4];
+        let mut counts = [0; 5];
         SELECTED.with(|s| {
             let mut s = s.borrow_mut();
             for item in items.iter() {
@@ -52,7 +52,11 @@ pub fn install(ui: &DownloaderApp) {
                 s.insert(key);
                 counts[0] += 1;
                 match item.state {
-                    DownloadState::Active | DownloadState::Queued => counts[1] += 1,
+                    DownloadState::Active => counts[1] += 1,
+                    DownloadState::Queued => {
+                        counts[1] += 1;
+                        counts[4] += 1;
+                    }
                     DownloadState::Paused => counts[2] += 1,
                     DownloadState::Failed | DownloadState::Cancelled => counts[3] += 1,
                     _ => {}

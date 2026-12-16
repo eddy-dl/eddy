@@ -45,6 +45,18 @@ export global Library {
     callback search_changed();
     // Checks every saved book for new chapters, a few at a time.
     callback update_all();
+    // Stops a run going (its button shows ✕ in place of the refresh).
+    callback cancel_update_all();
+    // "Update all"'s progress: how many of its books have been checked.
+    // Both 0 when no run is going.
+    in-out property <int> update_all_total: 0;
+    in-out property <int> update_all_done: 0;
+    // The cover preview (a book's thumbnail tapped): its title and full
+    // cover, over the page until tapped away or Back.
+    in-out property <bool> preview_open: false;
+    in-out property <string> preview_title;
+    in-out property <image> preview_cover;
+    callback cover_tapped(string);
     // Opens the preview for the book's link, to save it again.
     callback save_again(string);
     // Takes a deleted book off the page.

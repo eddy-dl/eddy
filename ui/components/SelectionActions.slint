@@ -2,7 +2,7 @@ import { ThemeSettings } from "../themes/theme.slint";
 import { ActionButton, ModernSwitch } from "Buttons.slint";
 import { HoldTouchArea, HintBubble } from "HoldHint.slint";
 
-export enum SelectionAction { Pause, Resume, Cancel, Delete, Share, Info }
+export enum SelectionAction { Pause, Resume, Cancel, Delete, Share, Info, MoveUp, MoveDown }
 
 // MD3 standard icon button: a 24 Material Symbols (rounded) icon in
 // on-surface-variant, a 40 circle
@@ -66,6 +66,9 @@ export component SelectionActionBar inherits HorizontalLayout {
     in property <int> ended; // failed or cancelled
     // How many are selected: one has its details (Info).
     in property <int> count;
+    // The one selected item is queued: it can be bumped up or down the
+    // queue (FIFO order otherwise, oldest first).
+    in property <bool> queued_one: false;
 
     callback action(SelectionAction);
 
@@ -76,10 +79,22 @@ export component SelectionActionBar inherits HorizontalLayout {
     horizontal-stretch: 0;
     alignment: end;
 
-    if root.count == 1: ActionIcon {
+    // The arrows take Info's place here (Info is still on the card's own
+    // tap): the bar stays narrow enough beside the count.
+    if root.count == 1 && !root.queued_one: ActionIcon {
         label: @tr("Info");
         icon: @image-url("../icons/rounded/info.svg");
         clicked => { root.action(SelectionAction.Info); }
+    }
+    if root.queued_one: ActionIcon {
+        label: @tr("Move up in the queue");
+        icon: @image-url("../icons/rounded/arrow_upward.svg");
+        clicked => { root.action(SelectionAction.MoveUp); }
+    }
+    if root.queued_one: ActionIcon {
+        label: @tr("Move down in the queue");
+        icon: @image-url("../icons/rounded/arrow_downward.svg");
+        clicked => { root.action(SelectionAction.MoveDown); }
     }
     if root.tab == 0 && root.running > 0: ActionIcon {
         label: @tr("Pause");

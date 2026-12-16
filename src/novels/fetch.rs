@@ -200,6 +200,19 @@ async fn browser_text(url: &str, host: &str) -> Result<String, String> {
         // A check the WebView took for the page (a title in another
         // language, say) is still a check.
         let state = if state.trim() == "page" && looks_like_check(html) { "check" } else { state.trim() };
+        // The site's own rate-limit page, loaded fine: asking again at once
+        // only extends it, so wait (and longer each time) before retrying.
+        if state == "page" && rate_limited(html) {
+            if attempt >= ATTEMPTS {
+                log::warn!("background browser: {url}: the site has limited access (too many requests)");
+                return Err(LIMITED.to_string());
+            }
+            let pause = wait.max(Duration::from_secs(15));
+            log::warn!("background browser: {url}: the site has limited access (too many requests), waiting {}s, retrying", pause.as_secs());
+            tokio::time::sleep(pause).await;
+            wait = pause * 2;
+            continue;
+        }
         match state {
             "page" => return Ok(html.to_string()),
             "check" if !checked => {
@@ -235,6 +248,7 @@ pub async fn text(url: &str) -> Result<String, String> {
 
     let pause = pause_for(&host);
     let mut wait = Duration::from_secs(2);
+    let mut limited_wait = Duration::from_secs(15);
     let mut checked = false;
     for attempt in 1..=ATTEMPTS {
         // A passed browser check's cookies, with its user agent.
@@ -267,6 +281,12 @@ pub async fn text(url: &str) -> Result<String, String> {
             Err(e) => return Err(reason(e)),
         };
         let status = response.status();
+        let retry_after = response
+            .headers()
+            .get("Retry-After")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map(Duration::from_secs);
         let body = response.text().await.map_err(reason)?;
         if let Some(kind) = challenge(status.as_u16(), &body) {
             // Anubis's pass is a cookie, which Eddy's own requests can
@@ -292,6 +312,19 @@ pub async fn text(url: &str) -> Result<String, String> {
             );
             set_browser_only(&host);
             return browser_text(url, &host).await;
+        }
+        if rate_limited(&body) {
+            // Asked too often: the limit lifts by itself, seconds of
+            // backoff don't cover it, so wait longer (as long as the site
+            // asks, to a cap) and try again, a few times.
+            if attempt >= ATTEMPTS {
+                return Err(LIMITED.to_string());
+            }
+            let pause = retry_after.map_or(limited_wait, |d| d.max(limited_wait).min(Duration::from_secs(300)));
+            log::warn!("{host} has limited access (too many requests), waiting {}s, retrying", pause.as_secs());
+            tokio::time::sleep(pause).await;
+            limited_wait *= 2;
+            continue;
         }
         if (status.as_u16() == 429 || status.is_server_error()) && attempt < ATTEMPTS {
             // Slowing down, as asked.
@@ -354,6 +387,17 @@ pub(super) fn title_of(html: &str) -> String {
 }
 
 const ANUBIS: &str = "Anubis's check";
+
+/// Shown when a site turns Eddy away for asking too often: it lifts by
+/// itself, so waiting (see `text`) helps, unlike a check to pass.
+const LIMITED: &str = "The site has limited access for now (too many requests); try again in a while";
+
+/// A site's own rate-limit page instead of the page asked for (Ranobes'
+/// "403: Access temporarily limited": too many requests from this device,
+/// lifted automatically). Neither a check Eddy can pass nor an error.
+pub(super) fn rate_limited(body: &str) -> bool {
+    body.contains("Access temporarily limited") || body.contains("Too many requests came from your device")
+}
 
 fn challenge(status: u16, body: &str) -> Option<&'static str> {
     if body.contains("id=\"anubis_challenge\"") {
@@ -437,6 +481,22 @@ pub async fn bytes(url: &str, referer: Option<&str>) -> Result<(Vec<u8>, String)
         .to_string();
     let bytes = response.bytes().await.map_err(reason)?;
     Ok((bytes.to_vec(), content_type))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rate_limit_pages() {
+        // Ranobes', as saved beside the logs on 2026-12-13.
+        let limited = "<html><head><title>403: Access temporarily limited</title></head><body>\
+            <p class=\"summary\">Too many requests came from your device in a short time, so access \
+            to the site is temporarily limited. The limit will lift automatically.</p></body></html>";
+        assert!(rate_limited(limited));
+        assert!(!rate_limited("<title>Do I Have to Win You Over Too? | Chapters</title>"));
+        assert!(!rate_limited("<title>Just a moment...</title>"));
+    }
 }
 
 /// A request error with what lies under it ("error sending request for

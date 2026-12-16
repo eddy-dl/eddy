@@ -9,6 +9,8 @@ import { Note } from "Note.slint";
 // of it. `process` hands the text over; the owner closes the sheet.
 export component AddLinksSheet inherits Rectangle {
     in-out property <string> text;
+    // The text box's height (taller in the desktop dialog).
+    in property <length> input_height: 160px;
     callback process();
     callback cancel();
 
@@ -79,7 +81,7 @@ export component AddLinksSheet inherits Rectangle {
         // Eddy's own, in its theme's colours (TextEdit follows the system's).
         input := TextArea {
             text <=> root.text;
-            height: 160px;
+            height: root.input_height;
             font-size: 14px;
             // Links are long words: broken anywhere.
             wrap: TextWrap.char-wrap;

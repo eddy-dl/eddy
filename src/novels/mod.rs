@@ -217,10 +217,28 @@ async fn chapter(book: &Book, chapter: &ChapterRef, options: &NovelOptions) -> R
                 Site::Ranobes => ranobes::chapter(&chapter.url).await?,
             };
             let cached = CachedChapter { body: raw.body, notes: raw.notes, hidden_classes: raw.hidden_classes };
-            if let Some(dir) = cache.parent() {
-                let _ = std::fs::create_dir_all(dir);
+            // Kept atomically (beside it, then renamed over): a write cut
+            // short, or the same chapter saved by a second download of this
+            // book at once, must not leave a torn file for the next run to
+            // trip on. Failures are logged: silently losing the cache makes
+            // the next run start over without a trace.
+            if let Some(dir) = cache.parent()
+                && let Err(e) = std::fs::create_dir_all(dir)
+            {
+                log::warn!(target: "books", "couldn't make {} for the chapter cache: {e}", dir.display());
             }
-            let _ = std::fs::write(&cache, serde_json::to_string(&cached).unwrap_or_default());
+            static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let tmp = cache.with_file_name(format!(
+                "{}.tmp-{}-{}",
+                cache.file_name().map_or_default(|n| n.to_string_lossy().into_owned()),
+                std::process::id(),
+                WRITES.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            ));
+            let data = serde_json::to_string(&cached).unwrap_or_default();
+            if let Err(e) = std::fs::write(&tmp, &data).and_then(|_| std::fs::rename(&tmp, &cache)) {
+                log::warn!(target: "books", "couldn't save the chapter cache {}: {e}", cache.display());
+                let _ = std::fs::remove_file(&tmp);
+            }
             cached
         }
     };
@@ -391,11 +409,6 @@ pub async fn download(
         return Err("No chapters to save".to_string());
     }
     let last = book.chapters.iter().rposition(|c| chapters.iter().any(|w| std::ptr::eq(*w, c))).map_or(0, |i| i + 1);
-    // The cover first: a book that has one is never saved without it.
-    let cover = cover(&book).await?;
-    if let Some((data, content_type)) = &cover {
-        keep_cover(&book, data, content_type);
-    }
     let total = chapters.len();
     // Chapters saved before (in the cache) count from the start, so a book
     // carried on with shows what it has straight away.
@@ -418,6 +431,15 @@ pub async fn download(
     for (c, xhtml) in texts {
         let xhtml = if options.images { collected.rewrite(&xhtml).await } else { xhtml };
         packed.push(epub::Chapter { title: c.title.clone(), volume: c.volume.clone(), xhtml });
+    }
+
+    // The cover here, not first: a book that has one is never saved without
+    // it, but fetching it before the chapters would throw a run's fetching
+    // away entirely when the cover's host is unreachable (the chapters stay
+    // cached, so a retry only has to come back for the cover).
+    let cover = cover(&book).await?;
+    if let Some((data, content_type)) = &cover {
+        keep_cover(&book, data, content_type);
     }
 
     let path = dir.join(file_name);

@@ -39,6 +39,10 @@ export struct DownloadItem {
     // The page it was caught on in Eddy's browser ("" for none).
     browser_page: string,
     options: LinkOptions, // its speed limit, connections, user agent, folder
+    // Its place in the queue (queued ones only; 0 otherwise): starts
+    // after those ahead of it, oldest first. queue_total is how many wait.
+    queue_pos: int,
+    queue_total: int,
 }
 
 // How much is done: "12 MB of 40 MB", just "12 MB" while the size is
@@ -261,7 +265,9 @@ export component QueuedCard inherits Rectangle {
         }
 
         CardDetail {
-            text: root.item.size + " · " + @tr("Added {}", root.item.date);
+            text: root.item.queue_pos > 0
+                ? @tr("Queued · {} of {}", root.item.queue_pos, root.item.queue_total) + (root.item.size != "" ? " · " + root.item.size : "")
+                : root.item.size + " · " + @tr("Added {}", root.item.date);
         }
     }
 }

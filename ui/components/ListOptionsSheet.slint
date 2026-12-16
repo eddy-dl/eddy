@@ -57,6 +57,8 @@ export component ListOptionsSheet inherits Rectangle {
     in property <bool> from_top: false;
     // Joined to its bar: square corners and no shadow on that side.
     in property <bool> attached: false;
+    // The drag handle (a phone sheet; a centered desktop dialog has none).
+    in property <bool> show_handle: true;
     // Kept clear at the sides (it spans the screen: the cutout in landscape).
     in property <length> side_inset: 0px;
     // Dragged far enough by the handle.
@@ -88,8 +90,8 @@ export component ListOptionsSheet inherits Rectangle {
             padding-left: Math.max(16px, root.side_inset);
             padding-right: Math.max(16px, root.side_inset);
             // Clear of the drag handle (at the bottom when it hangs from the top).
-            padding-top: root.from_top ? 16px : 32px;
-            padding-bottom: root.from_top ? 32px : 16px;
+            padding-top: (root.from_top || !root.show_handle) ? 16px : 32px;
+            padding-bottom: (root.from_top && root.show_handle) ? 32px : 16px;
             spacing: 12px;
 
             HorizontalLayout {
@@ -218,6 +220,7 @@ export component ListOptionsSheet inherits Rectangle {
 
     // MD3 bottom sheet's drag handle: dragging it away dismisses the sheet.
     handle := DragHandle {
+        visible: root.show_handle;
         // At the edge away from the bar it hangs from.
         y: root.from_top ? root.height - self.height : 0px;
         width: 100%;

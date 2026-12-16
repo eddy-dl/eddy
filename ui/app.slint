@@ -228,13 +228,18 @@ export component DownloaderApp inherits Window {
     private property <int> selected_running: 0; // active or queued
     private property <int> selected_paused: 0;
     private property <int> selected_ended: 0; // failed or cancelled
+    private property <int> selected_queued: 0;
+
+    // How many downloads the Downloading tab holds (active and queued):
+    // its count badge, shown when the animated icon is off.
+    in-out property <int> downloading_count: 0;
 
     // (tab, item id, now selected). Tab: 0 = Downloading, 1 = Stopped, 2 = Completed.
     callback selection_changed(int, int, bool);
     // Fired when everything is deselected at once (Back, ×, tab switch).
     callback selection_cleared();
     // Selects every item in a tab, or with `invert`, the ones not selected.
-    // Returns the counts: [selected, running, paused, ended].
+    // Returns the counts: [selected, running, paused, ended, queued].
     callback selection_all(tab: int, invert: bool) -> [int];
     // Do something with every selected item in a tab (the ones reported
     // through selection_changed). `delete_files` only matters for Delete.
@@ -252,8 +257,8 @@ export component DownloaderApp inherits Window {
             root.delete_files = false;
             root.delete_target = -1;
             root.delete_confirm_open = true;
-        } else if (action == SelectionAction.Info) {
-            // The selection stays, to act on after reading.
+        } else if (action == SelectionAction.Info || action == SelectionAction.MoveUp || action == SelectionAction.MoveDown) {
+            // The selection stays, to act on after reading / bumping.
             root.selection_action(root.active_tab, action, false);
         } else {
             root.selection_action(root.active_tab, action, false);
@@ -271,6 +276,9 @@ export component DownloaderApp inherits Window {
             root.selected_paused += step;
         } else if (state == DownloadState.Failed || state == DownloadState.Cancelled) {
             root.selected_ended += step;
+        }
+        if (state == DownloadState.Queued) {
+            root.selected_queued += step;
         }
         root.selection_changed(tab, id, now_selected);
         // Deselecting the last item leaves selection mode.
@@ -291,6 +299,7 @@ export component DownloaderApp inherits Window {
         root.selected_running = counts[1];
         root.selected_paused = counts[2];
         root.selected_ended = counts[3];
+        root.selected_queued = counts[4];
         if (root.selected_count <= 0) {
             root.clear_selection();
         }
@@ -305,6 +314,7 @@ export component DownloaderApp inherits Window {
         root.selected_running = 0;
         root.selected_paused = 0;
         root.selected_ended = 0;
+        root.selected_queued = 0;
         root.selection_mode = false;
     }
 
@@ -456,6 +466,8 @@ export component DownloaderApp inherits Window {
         if (root.show_books) {
             if (books_page.sort_open) {
                 books_page.sort_open = false;
+            } else if (Library.preview_open) {
+                Library.preview_open = false;
             } else if (books_page.search_open) {
                 books_page.close_search();
             } else {
@@ -569,6 +581,7 @@ export component DownloaderApp inherits Window {
                             paused: root.selected_paused;
                             ended: root.selected_ended;
                             count: root.selected_count;
+                            queued_one: root.selected_count == 1 && root.selected_queued == 1;
                             action(action) => { root.run_selection_action(action); }
                         }
 
@@ -621,6 +634,7 @@ export component DownloaderApp inherits Window {
                     if AppSettings.top_navigation_bar: TopNavBar {
                         active_tab: root.active_tab;
                         is_downloading: root.tab_icon_moves;
+                        downloading_count: AppSettings.animate_downloading_tab ? 0 : root.downloading_count;
                         tab_selected(tab) => { root.tab_clicked(tab); }
                     }
                 }
@@ -707,6 +721,14 @@ export component DownloaderApp inherits Window {
                                     height: 100%;
                                     content-height: layout_0.preferred-height;
                                     changed content-y => { root.list_scrolled(); }
+                                    // A shorter list (a filter applied while scrolled
+                                    // down) leaves content-y past its end, blank
+                                    // until the next scroll clamps it: pull it back.
+                                    changed content-height => {
+                                        if (self.content-y < -Math.max(0px, self.content-height - self.height)) {
+                                            self.content-y = -Math.max(0px, self.content-height - self.height);
+                                        }
+                                    }
 
                                     layout_0 := VerticalLayout {
                                         padding-left: Math.max(16px, root.safe-area-insets.left);
@@ -803,6 +825,11 @@ export component DownloaderApp inherits Window {
                                     height: 100%;
                                     content-height: layout_1.preferred-height;
                                     changed content-y => { root.list_scrolled(); }
+                                    changed content-height => {
+                                        if (self.content-y < -Math.max(0px, self.content-height - self.height)) {
+                                            self.content-y = -Math.max(0px, self.content-height - self.height);
+                                        }
+                                    }
 
                                     layout_1 := VerticalLayout {
                                         padding-left: Math.max(16px, root.safe-area-insets.left);
@@ -881,6 +908,11 @@ export component DownloaderApp inherits Window {
                                     height: 100%;
                                     content-height: layout_2.preferred-height;
                                     changed content-y => { root.list_scrolled(); }
+                                    changed content-height => {
+                                        if (self.content-y < -Math.max(0px, self.content-height - self.height)) {
+                                            self.content-y = -Math.max(0px, self.content-height - self.height);
+                                        }
+                                    }
 
                                     layout_2 := VerticalLayout {
                                         padding-left: Math.max(16px, root.safe-area-insets.left);
@@ -1122,6 +1154,7 @@ export component DownloaderApp inherits Window {
                         icon_type: 0;
                         is_active: root.active_tab == 0;
                         is_downloading: root.tab_icon_moves;
+                        badge: AppSettings.animate_downloading_tab ? 0 : root.downloading_count;
                         clicked => { root.tab_clicked(0); }
                     }
 
@@ -1147,13 +1180,16 @@ export component DownloaderApp inherits Window {
         // Sort & filter sheet, attached to the bar it was opened from: it sits
         // on the bottom bar (or hangs from the top section with the top bar)
         // and slides out of it. The dimming stops at the bar, which stays as
-        // it is, and hides the sheet as it slides back in.
+        // it is, and hides the sheet as it slides back in. On desktop it's a
+        // centered dialog instead: the whole window dims, and the sheet is a
+        // floating card, no drag handle.
         Rectangle {
             z: 90;
             width: 100%;
-            y: AppSettings.top_navigation_bar ? root.upper_section_height : 0px;
-            height: AppSettings.top_navigation_bar ? root.height - root.upper_section_height : root.height - root.bottom_bar_height;
-            clip: true;
+            y: SettingsLayout.desktop ? 0px : (AppSettings.top_navigation_bar ? root.upper_section_height : 0px);
+            height: SettingsLayout.desktop ? root.height
+                : (AppSettings.top_navigation_bar ? root.height - root.upper_section_height : root.height - root.bottom_bar_height);
+            clip: !SettingsLayout.desktop;
             background: #00000060;
             opacity: root.options_open ? 1.0 : 0.0;
             visible: self.opacity > 0;
@@ -1166,19 +1202,23 @@ export component DownloaderApp inherits Window {
             list_options_sheet := ListOptionsSheet {
                 tab: root.active_tab;
                 // Leaves a margin (and the status bar) clear on the far side.
-                available_height: AppSettings.top_navigation_bar
-                    ? parent.height - Math.max(12px, root.safe-area-insets.bottom)
-                    : parent.height - Math.max(24px, root.safe-area-insets.top) - 12px;
-                // As wide as the bar it's joined to.
-                width: parent.width;
-                x: 0px;
+                available_height: SettingsLayout.desktop ? parent.height - 96px
+                    : (AppSettings.top_navigation_bar
+                        ? parent.height - Math.max(12px, root.safe-area-insets.bottom)
+                        : parent.height - Math.max(24px, root.safe-area-insets.top) - 12px);
+                // As wide as the bar it's joined to; a dialog's width on desktop.
+                width: SettingsLayout.desktop ? Math.min(560px, parent.width - 96px) : parent.width;
+                x: SettingsLayout.desktop ? (parent.width - self.width) / 2 : 0px;
                 side_inset: Math.max(root.safe-area-insets.left, root.safe-area-insets.right);
 
-                // Against the bar; closed, tucked in behind it.
-                property <length> open_y: AppSettings.top_navigation_bar ? 0px : parent.height - self.height;
-                property <length> slide: AppSettings.top_navigation_bar ? -self.height : self.height;
-                from_top: AppSettings.top_navigation_bar;
-                attached: true;
+                // Against the bar; closed, tucked in behind it. Centered on desktop.
+                property <length> open_y: SettingsLayout.desktop ? (parent.height - self.height) / 2
+                    : (AppSettings.top_navigation_bar ? 0px : parent.height - self.height);
+                property <length> slide: SettingsLayout.desktop ? 24px
+                    : (AppSettings.top_navigation_bar ? -self.height : self.height);
+                from_top: !SettingsLayout.desktop && AppSettings.top_navigation_bar;
+                attached: !SettingsLayout.desktop;
+                show_handle: !SettingsLayout.desktop;
                 dismiss_requested => { root.options_open = false; }
                 y: (root.options_open ? self.open_y : self.open_y + self.slide) + self.drag_offset;
                 // Follows the finger while its handle's dragged.
@@ -1287,12 +1327,16 @@ export component DownloaderApp inherits Window {
             }
 
             Rectangle {
-                // As wide as its longest row (the labels stay inside).
-                width: fab_layout.preferred-width;
+                // As wide as its longest row (the labels stay inside); a
+                // centered dialog's width on desktop.
+                width: SettingsLayout.desktop ? Math.min(480px, parent.width - 96px) : fab_layout.preferred-width;
                 height: fab_layout.preferred-height;
 
-                x: parent.width - self.width - Math.max(16px, root.safe-area-insets.right);
-                y: root.fab_open ? root.height - self.height - root.bottom_bar_height - 80px : root.height - self.height - root.bottom_bar_height - 40px;
+                x: SettingsLayout.desktop ? (parent.width - self.width) / 2
+                    : parent.width - self.width - Math.max(16px, root.safe-area-insets.right);
+                y: SettingsLayout.desktop
+                    ? (parent.height - self.height) / 2 + (root.fab_open ? 0px : 24px)
+                    : (root.fab_open ? root.height - self.height - root.bottom_bar_height - 80px : root.height - self.height - root.bottom_bar_height - 40px);
                 animate y {
                     duration: 250ms;
                     easing: ease-out-quad;
@@ -1304,9 +1348,24 @@ export component DownloaderApp inherits Window {
                 drop-shadow-color: #00000020;
 
                 fab_layout := VerticalLayout {
-                    padding: 8px;
+                    padding: SettingsLayout.desktop ? 16px : 8px;
+                    spacing: SettingsLayout.desktop ? 8px : 0px;
+
+                    if SettingsLayout.desktop: Rectangle {
+                        height: 40px;
+
+                        Text {
+                            x: 4px;
+                            text: @tr("Add");
+                            font-size: 17px;
+                            font-weight: 600;
+                            color: ThemeSettings.text_color;
+                            vertical-alignment: center;
+                        }
+                    }
+
                     Rectangle {
-                        height: 48px;
+                        height: SettingsLayout.desktop ? 64px : 48px;
                         border-radius: 8px;
                         background: ta_add_link.has-hover ? ThemeSettings.background : transparent;
                         ta_add_link := TouchArea {
@@ -1340,7 +1399,7 @@ export component DownloaderApp inherits Window {
                     }
 
                     Rectangle {
-                        height: 48px;
+                        height: SettingsLayout.desktop ? 64px : 48px;
                         border-radius: 8px;
                         background: ta_add_file.has-hover ? ThemeSettings.background : transparent;
                         ta_add_file := TouchArea {
@@ -1390,7 +1449,10 @@ export component DownloaderApp inherits Window {
             property <length> sheet_bottom: Math.min(self.keyboard_top - 12px,
                 AppSettings.top_navigation_bar ? root.height - Math.max(12px, root.safe-area-insets.bottom)
                 : root.height - root.bottom_bar_height - 12px);
-            property <length> sheet_width: Math.min(480px, self.width - 2 * Math.max(12px, root.safe-area-insets.left, root.safe-area-insets.right));
+            // A bigger, centered dialog on desktop (see the sort sheet).
+            property <length> sheet_width: SettingsLayout.desktop
+                ? Math.min(640px, self.width - 2 * Math.max(32px, root.safe-area-insets.left, root.safe-area-insets.right))
+                : Math.min(480px, self.width - 2 * Math.max(12px, root.safe-area-insets.left, root.safe-area-insets.right));
 
             TapToDismissArea {
                 tapped => { root.close_sheets(); }
@@ -1398,9 +1460,12 @@ export component DownloaderApp inherits Window {
 
             add_links_sheet := AddLinksSheet {
                 text <=> root.add_links_text;
+                input_height: SettingsLayout.desktop ? 240px : 160px;
                 width: parent.sheet_width;
                 x: (parent.width - self.width) / 2;
-                y: root.add_links_open ? parent.sheet_bottom - self.height : parent.sheet_bottom - self.height + 24px;
+                y: SettingsLayout.desktop
+                    ? (parent.height - self.height) / 2 + (root.add_links_open ? 0px : 24px)
+                    : (root.add_links_open ? parent.sheet_bottom - self.height : parent.sheet_bottom - self.height + 24px);
                 opacity: root.add_links_open ? 1 : 0;
                 // Visible straight away when opening, so the text box can take focus.
                 visible: root.add_links_open || self.opacity > 0;
@@ -1420,10 +1485,13 @@ export component DownloaderApp inherits Window {
                 window_height: root.height;
                 position: 1;
                 total: Links.pending.length;
-                available_height: parent.sheet_bottom - Math.max(24px, root.safe-area-insets.top) - 12px;
+                available_height: SettingsLayout.desktop ? parent.height - 96px
+                    : parent.sheet_bottom - Math.max(24px, root.safe-area-insets.top) - 12px;
                 width: parent.sheet_width;
                 x: (parent.width - self.width) / 2;
-                y: root.preview_open ? parent.sheet_bottom - self.height : parent.sheet_bottom - self.height + 24px;
+                y: SettingsLayout.desktop
+                    ? (parent.height - self.height) / 2 + (root.preview_open ? 0px : 24px)
+                    : (root.preview_open ? parent.sheet_bottom - self.height : parent.sheet_bottom - self.height + 24px);
                 opacity: root.preview_open ? 1 : 0;
                 visible: self.opacity > 0;
                 animate y, opacity { duration: 250ms; easing: ease-out-quad; }
