@@ -621,9 +621,10 @@ pub extern "system" fn Java_dev_pah_eddy_EddyNative_startDownload<'caller>(
     }
 }
 
-/// The notification's text: "count\tfirst name\tprogress\ttype" (progress in
-/// thousandths, -1 when the sizes aren't known; type: the one running
-/// download's FileType place, -1 for several).
+/// The notification's text: "count\tfirst name\tprogress\ttype\tbooks
+/// checking" (progress in thousandths, -1 when the sizes aren't known;
+/// type: the one running download's FileType place, -1 for several; books
+/// checking: books a check is running for or waiting for one).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_pah_eddy_EddyNative_status<'caller>(
     mut unowned_env: EnvUnowned<'caller>,
@@ -632,7 +633,9 @@ pub extern "system" fn Java_dev_pah_eddy_EddyNative_status<'caller>(
     let (count, name, progress) = crate::downloader::summary();
     let permille = progress.map(|p| (p * 1000.0) as i64).unwrap_or(-1);
     let kind = crate::downloads::running_type().unwrap_or(-1);
-    let text = format!("{count}\t{}\t{permille}\t{kind}", name.replace(['\t', '\n'], " "));
+    let checking = crate::downloads::book_checks_count();
+    let stopped = crate::downloads::stopped_count();
+    let text = format!("{count}\t{}\t{permille}\t{kind}\t{checking}\t{stopped}", name.replace(['\t', '\n'], " "));
     unowned_env
         .with_env(|env| -> jni::errors::Result<_> { env.new_string(text) })
         .resolve::<LogErrorAndDefault>()
@@ -728,6 +731,80 @@ pub extern "system" fn Java_dev_pah_eddy_EddyNative_controlDownloads<'caller>(
     crate::downloads::control_all(action == 1);
 }
 
+/// Launcher shortcut "Start all": resumes every stopped download.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_pah_eddy_EddyNative_resumeAll<'caller>(
+    _unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) {
+    crate::downloads::resume_all();
+}
+
+/// Stopped downloads (paused, failed, cancelled), for shortcut visibility.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_pah_eddy_EddyNative_stoppedDownloads<'caller>(
+    _unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> jint {
+    crate::downloads::stopped_count() as jint
+}
+
+/// Launcher shortcut "Add": opens the Add-links sheet in the running UI
+/// (or once the cold start's UI is up).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_pah_eddy_EddyNative_openAddLinks<'caller>(
+    _unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) {
+    crate::downloads::open_add_when_ready();
+}
+
+/// Launcher shortcut "Raw link": pulls the first link out of the clipboard
+/// text with the same extractor as pasted links; null when there is none.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_pah_eddy_EddyNative_extractLink<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    text: JString<'caller>,
+) -> JString<'caller> {
+    let extracted: Option<String> = unowned_env
+        .with_env(|env| -> Result<Option<String>, PrefError> {
+            let text = optional_string(env, text.into())?;
+            let extracted = text
+                .as_ref()
+                .and_then(|text| crate::links::extract_links(text).into_iter().next());
+            log::warn!(
+                "raw link: {} clipboard chars, extracted {}",
+                text.as_ref().map_or(0, |t| t.len()),
+                extracted.as_deref().unwrap_or("(none)")
+            );
+            Ok(extracted)
+        })
+        .resolve::<LogErrorAndDefault>();
+    match extracted {
+        Some(link) => unowned_env
+            .with_env(|env| env.new_string(link))
+            .resolve::<LogErrorAndDefault>(),
+        None => JString::default(),
+    }
+}
+
+/// A Kotlin diagnostic line, into app.log with the rest (shortcut taps,
+/// window blur support): warnings are what the files keep.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_pah_eddy_EddyNative_logLine<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    message: JString<'caller>,
+) {
+    let line: Option<String> = unowned_env
+        .with_env(|env| -> Result<Option<String>, PrefError> { optional_string(env, message.into()) })
+        .resolve::<LogErrorAndDefault>();
+    if let Some(line) = line {
+        log::warn!("{line}");
+    }
+}
+
 /// A "Download failed" notification's Retry.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_pah_eddy_EddyNative_retryDownload<'caller>(
@@ -757,6 +834,16 @@ pub extern "system" fn Java_dev_pah_eddy_EddyNative_activeDownloads<'caller>(
     crate::downloader::active_count() as jint
 }
 
+/// How many books are still being checked for new chapters (or waiting
+/// for a check), so the service doesn't stop or quit under them either.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_pah_eddy_EddyNative_bookChecks<'caller>(
+    _unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> jint {
+    crate::downloads::book_checks_count() as jint
+}
+
 /// What was shared to the share popup.
 pub enum Shared {
     Text(String),
@@ -779,6 +866,18 @@ pub fn is_share_popup() -> bool {
         let class = env.call_method(activity, jni_str!("getClass"), jni_sig!("()Ljava/lang/Class;"), &[])?.l()?;
         let name = env.call_method(&class, jni_str!("getName"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
         Ok(rust_string(env, name)?.ends_with(".SharePopupActivity"))
+    })
+    .unwrap_or(false)
+}
+
+/// True when this activity is the standalone Add-links popup
+/// (AddPopupActivity, the launcher shortcut) rather than the main app
+/// or the share popup.
+pub fn is_add_popup() -> bool {
+    with_env(|env, activity| {
+        let class = env.call_method(activity, jni_str!("getClass"), jni_sig!("()Ljava/lang/Class;"), &[])?.l()?;
+        let name = env.call_method(&class, jni_str!("getName"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+        Ok(rust_string(env, name)?.ends_with(".AddPopupActivity"))
     })
     .unwrap_or(false)
 }

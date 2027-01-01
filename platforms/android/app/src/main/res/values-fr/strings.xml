@@ -26,6 +26,17 @@
     <string name="exit">Quitter</string>
     <string name="retry">Réessayer</string>
     <string name="cancel_all">Tout annuler</string>
+    <!-- Raccourcis du lanceur (appui long sur l'icône). -->
+    <string name="shortcut_add">Ajouter</string>
+    <string name="shortcut_add_long">Ajouter des liens</string>
+    <string name="shortcut_raw_link">Lien brut</string>
+    <string name="shortcut_raw_link_long">Extraire un lien du presse-papiers</string>
+    <string name="shortcut_start_all">Tout démarrer</string>
+    <string name="stop_all">Tout arrêter</string>
+    <string name="shortcut_started_all">Reprise de tous les téléchargements</string>
+    <string name="shortcut_paused_all">Mise en pause de tous les téléchargements</string>
+    <string name="shortcut_stopped_all">Arrêt de tous les téléchargements</string>
+    <string name="shortcut_raw_choose">Ouvrir le lien extrait comme…</string>
     <string name="downloaded_name">%s téléchargé</string>
     <string name="download_failed_name">Échec du téléchargement : %s</string>
     <string name="cant_open_file">Impossible d\'ouvrir le fichier</string>

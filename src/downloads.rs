@@ -114,6 +114,18 @@ static ENTRIES: Mutex<Option<Vec<Entry>>> = Mutex::new(None);
 /// for no limit. The rest are Queued until one ends.
 static MAX_CONCURRENT: AtomicUsize = AtomicUsize::new(crate::preferences::DEFAULT_MAX_CONCURRENT as usize);
 
+/// Books being checked for new chapters, and waiting for a check: the
+/// UI-thread sets below say which books, these say how many, for any
+/// thread (Android's download service asks when it may stop or quit --
+/// a check still running must count as work, like a download).
+static BOOK_CHECKS_RUNNING: AtomicUsize = AtomicUsize::new(0);
+static BOOK_CHECKS_QUEUED: AtomicUsize = AtomicUsize::new(0);
+
+/// Book checks still going or waiting (one book's, or "Update all"'s).
+pub fn book_checks_count() -> usize {
+    BOOK_CHECKS_RUNNING.load(Ordering::SeqCst) + BOOK_CHECKS_QUEUED.load(Ordering::SeqCst)
+}
+
 /// The entries, loaded from the database the first time. Downloads that
 /// were running when the app last stopped are paused now.
 fn with_entries<T>(f: impl FnOnce(&mut Vec<Entry>) -> T) -> T {
@@ -254,9 +266,12 @@ pub fn take_slot(request: &DownloadRequest) -> bool {
             let same_request = serde_json::to_string(&entry.saved.request).ok() == serde_json::to_string(request).ok();
             if entry.saved.state != state || !same_request {
                 if entry.saved.state == State::Completed {
-                    // Saved again (a book's update): back in Downloading.
+                    // Saved again (a book's update): back in Downloading,
+                    // queued as if added now (its first save's time would
+                    // put it ahead of everything queued since).
                     entry.saved.message.clear();
                     entry.saved.ended = 0;
+                    entry.saved.added = now();
                     // Its counts were its file's bytes; a book's are in
                     // chapters while it's made (the cards say so).
                     if request.backend == Backend::Book {
@@ -426,6 +441,7 @@ fn update_book(id: i64, quiet: bool) {
     if !CHECKING.with(|c| c.borrow_mut().insert(id)) {
         return;
     }
+    BOOK_CHECKS_RUNNING.fetch_add(1, Ordering::SeqCst);
     // A fresh check supersedes a stopped run's say-so for this book.
     UPDATE_CANCELLED.with(|c| c.borrow_mut().remove(&id));
     refresh_now();
@@ -436,6 +452,7 @@ fn update_book(id: i64, quiet: bool) {
         let result = crate::novels::book(&request.url).await;
         let _ = slint::invoke_from_event_loop(move || {
             CHECKING.with(|c| c.borrow_mut().remove(&id));
+            BOOK_CHECKS_RUNNING.fetch_sub(1, Ordering::SeqCst);
             note_update_all_done(id);
             // The next queued book gets its turn.
             pump_book_updates();
@@ -584,7 +601,15 @@ fn note_update_all_done(id: i64) {
 /// background but save nothing (`update_book`'s completion), and the
 /// progress line goes away at once.
 pub fn cancel_update_all() {
-    UPDATE_QUEUE.with(|q| q.borrow_mut().clear());
+    let cleared = UPDATE_QUEUE.with(|q| {
+        let mut q = q.borrow_mut();
+        let cleared = q.len();
+        q.clear();
+        cleared
+    });
+    if cleared > 0 {
+        BOOK_CHECKS_QUEUED.fetch_sub(cleared, Ordering::SeqCst);
+    }
     UPDATE_RUN.with(|run| {
         let (total, done, pending) = &mut *run.borrow_mut();
         let checking = CHECKING.with(|c| c.borrow().clone());
@@ -608,6 +633,7 @@ fn pump_book_updates() {
         let Some(id) = UPDATE_QUEUE.with(|q| q.borrow_mut().pop_front()) else {
             return;
         };
+        BOOK_CHECKS_QUEUED.fetch_sub(1, Ordering::SeqCst);
         update_book(id, true);
         // Not started (its download's gone, or it's being checked already):
         // it counts as checked for the run it's part of.
@@ -627,14 +653,19 @@ pub fn update_all_books() {
     for d in &downloads {
         by_book.entry((d.site, d.book_id.clone())).or_default().push(d);
     }
-    let mut targets = Vec::new();
+    // One target per book (its first file, the latest if saved twice, as
+    // the page picks), checked oldest book first: the queue's order,
+    // not the map's. (ended, id) is that order, as the downloads use.
+    let mut targets: Vec<i64> = Vec::new();
+    let mut ordered: Vec<(u64, i64)> = Vec::new();
     for mine in by_book.values() {
-        // Its first file (the latest, if saved twice), as the page picks.
         let target = mine.iter().filter(|d| d.first).max_by_key(|d| d.ended).or_else(|| mine.iter().max_by_key(|d| d.ended));
         if let Some(d) = target {
-            targets.push(d.id);
+            ordered.push((d.ended, d.id));
         }
     }
+    ordered.sort();
+    targets.extend(ordered.into_iter().map(|(_, id)| id));
     let (added, any_checking) = UPDATE_QUEUE.with(|q| {
         let mut q = q.borrow_mut();
         let checking = CHECKING.with(|c| c.borrow().clone());
@@ -642,6 +673,7 @@ pub fn update_all_books() {
         for id in &targets {
             if !checking.contains(id) && !q.contains(id) {
                 q.push_back(*id);
+                BOOK_CHECKS_QUEUED.fetch_add(1, Ordering::SeqCst);
                 added.push(*id);
             }
         }
@@ -1282,6 +1314,36 @@ fn open_pending() {
             0 => {}
             id => open(id),
         }
+    }
+}
+
+/// A launcher shortcut asked for the Add-links sheet before the UI was up.
+static OPEN_ADD_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Opens the Add-links sheet, from any thread (the launcher shortcut).
+pub fn open_add_when_ready() {
+    OPEN_ADD_PENDING.store(true, std::sync::atomic::Ordering::SeqCst);
+    log::warn!("launcher shortcut: Add requested");
+    let _ = slint::invoke_from_event_loop(open_add_pending);
+}
+
+/// Opens the sheet once the UI exists. Called from the event loop and the
+/// once-a-second refresh, so an early request isn't lost.
+pub fn open_add_pending() {
+    if !OPEN_ADD_PENDING.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let opened = APP.with(|app| {
+        if let Some(ui) = app.borrow().as_ref().and_then(|w| w.upgrade()) {
+            ui.set_add_links_open(true);
+            log::warn!("launcher shortcut: Add sheet opened");
+            true
+        } else {
+            false
+        }
+    });
+    if opened {
+        OPEN_ADD_PENDING.store(false, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -2470,6 +2532,8 @@ pub fn install(ui: &DownloaderApp) {
         let Some(ui) = ui_weak.upgrade() else {
             return;
         };
+        // A launcher shortcut may have asked for Add before this ran.
+        open_add_pending();
         let options = ui.global::<ListOptions>();
         let rows = items();
         // The header's search, in lower case, a word at a time.
@@ -2490,6 +2554,13 @@ pub fn install(ui: &DownloaderApp) {
                     })
                     .collect();
                 group.sort_by(|a, b| {
+                    // Queued shows in the order it starts (its cards'
+                    // "Queued · k of n", top to bottom), whatever the
+                    // tab's sort: the bump arrows move in that order,
+                    // so the list must read the same way.
+                    if *state == DownloadState::Queued {
+                        return a.added.cmp(&b.added).then(a.item.id.cmp(&b.item.id));
+                    }
                     let order = match options.sort {
                         SortKey::Name => a.item.filename.to_lowercase().cmp(&b.item.filename.to_lowercase()),
                         SortKey::Size => a.size.cmp(&b.size),
@@ -2595,6 +2666,34 @@ pub fn control_all(cancel_them: bool) {
     for id in ids {
         if cancel_them { cancel(id) } else { pause(id) }
     }
+}
+
+/// The launcher shortcut's "Start all": resumes every stopped download
+/// (paused, failed or cancelled), the same as resuming each card.
+pub fn resume_all() {
+    let ids: Vec<i64> = with_entries(|entries| {
+        entries
+            .iter()
+            .filter(|e| matches!(e.saved.state, State::Paused | State::Failed | State::Cancelled))
+            .map(|e| e.id)
+            .collect()
+    });
+    for id in ids {
+        resume(id);
+    }
+    pump();
+    refresh_now();
+}
+
+/// How many downloads are stopped (paused, failed, cancelled): whether the
+/// "Start all" shortcut has anything to do.
+pub fn stopped_count() -> usize {
+    with_entries(|entries| {
+        entries
+            .iter()
+            .filter(|e| matches!(e.saved.state, State::Paused | State::Failed | State::Cancelled))
+            .count()
+    })
 }
 
 /// A "Download failed" notification's Retry: the download is queued again

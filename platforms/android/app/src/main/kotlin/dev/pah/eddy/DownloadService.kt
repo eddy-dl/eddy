@@ -37,7 +37,15 @@ class DownloadService : Service() {
         private const val ACTION_PAUSE = "dev.pah.eddy.PAUSE_ALL"
         private const val ACTION_CANCEL = "dev.pah.eddy.CANCEL_ALL"
         // Its Exit button: everything paused, Eddy closed.
-        private const val ACTION_EXIT = "dev.pah.eddy.EXIT"
+        const val ACTION_EXIT = "dev.pah.eddy.EXIT"
+
+        // A launcher shortcut's Exit: the same path as the notification's.
+        fun requestExit(context: Context) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, DownloadService::class.java).setAction(ACTION_EXIT),
+            )
+        }
         // A "Download failed" notification's Retry, with "id" (the
         // download's record) and "notification" (to take it away).
         private const val ACTION_RETRY = "dev.pah.eddy.RETRY"
@@ -116,10 +124,12 @@ class DownloadService : Service() {
     private val check = object : Runnable {
         override fun run() {
             postResults()
-            val (active, name, permille, kind) = status()
-            if (active > 0 || copying > 0) hadWork = true
+            val (active, name, permille, kind, checking, stopped) = status()
+            // Launcher long-press shortcuts follow what can be done now.
+            Shortcuts.update(this@DownloadService, active, stopped)
+            if (active > 0 || copying > 0 || checking > 0) hadWork = true
             if (mainAppVisible || popupOpen) hadWork = false
-            if (active == 0 && copying == 0 && hadWork && mainAppOpen && quitWhenDone()) {
+            if (active == 0 && checking == 0 && copying == 0 && hadWork && mainAppOpen && quitWhenDone()) {
                 // The same two checks in a row as below.
                 idleChecks += 1
                 if (idleChecks >= 2) {
@@ -127,7 +137,7 @@ class DownloadService : Service() {
                     exit()
                     return
                 }
-            } else if (active == 0 && copying == 0 && !mainAppOpen && !popupOpen) {
+            } else if (active == 0 && checking == 0 && copying == 0 && !mainAppOpen && !popupOpen) {
                 // Twice in a row, so a download that's just being added
                 // doesn't stop the service.
                 idleChecks += 1
@@ -159,7 +169,7 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        val (active, name, permille, kind) = status()
+        val (active, name, permille, kind, _) = status()
         ServiceCompat.startForeground(this, NOTIFICATION_ID, progressNotification(active, name, permille, kind), type)
 
         // Pause / Cancel on the progress notification: every running or
@@ -175,11 +185,15 @@ class DownloadService : Service() {
                 notificationManager().cancel(intent.getIntExtra("notification", 0))
                 EddyNative.retryDownload(intent.getLongExtra("id", 0L))
             }
+            // On screen means visible, not just open: a backgrounded Eddy
+            // (open but stopped) can't open a window either, so the check
+            // goes through its notification instead of a start that's
+            // silently blocked.
             ACTION_CHECK_SITE -> CloudflareActivity.show(
                 this,
                 intent.getStringExtra(CloudflareActivity.EXTRA_URL).orEmpty(),
                 intent.getStringExtra(CloudflareActivity.EXTRA_RESULT).orEmpty(),
-                mainAppOpen || popupOpen,
+                mainAppVisible || popupOpen,
             )
             // Asked for from the preview, so Eddy is on screen.
             ACTION_BROWSE -> BrowserActivity.show(
@@ -233,19 +247,24 @@ class DownloadService : Service() {
     private fun notificationManager() = getSystemService(NotificationManager::class.java)
 
     // Active downloads, the first one's name, progress in thousandths (or
-    // -1), and the one running download's type (TypeIcon; -1 for several).
-    private data class Status(val active: Int, val name: String, val permille: Int, val kind: Int)
+    // -1), the one running download's type (TypeIcon; -1 for several),
+    // and how many books are being checked for new chapters (or waiting
+    // for a check): work in progress, like a download, so the service
+    // doesn't stop or quit under a "Refresh all" either.
+    private data class Status(val active: Int, val name: String, val permille: Int, val kind: Int, val checking: Int, val stopped: Int)
 
     private fun status(): Status {
         val parts = EddyNative.status()?.split('\t')
-            // Rust couldn't say (it logs why): keep the count right at least,
-            // so the service doesn't stop under a running download.
-            ?: return Status(EddyNative.activeDownloads(), "", -1, -1)
+            // Rust couldn't say (it logs why): keep the counts right at
+            // least, so the service doesn't stop under running work.
+            ?: return Status(EddyNative.activeDownloads(), "", -1, -1, EddyNative.bookChecks(), EddyNative.stoppedDownloads())
         return Status(
             parts.getOrNull(0)?.toIntOrNull() ?: 0,
             parts.getOrNull(1) ?: "",
             parts.getOrNull(2)?.toIntOrNull() ?: -1,
             parts.getOrNull(3)?.toIntOrNull() ?: -1,
+            parts.getOrNull(4)?.toIntOrNull() ?: 0,
+            parts.getOrNull(5)?.toIntOrNull() ?: EddyNative.stoppedDownloads(),
         )
     }
 
