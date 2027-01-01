@@ -50,7 +50,10 @@ class CloudflareActivity : Activity() {
 
         // Opens the check: straight away when Eddy is on screen, else (a
         // download in the background) through a notification, as Android
-        // doesn't let a background app open a window.
+        // doesn't let a background app open a window. The notification
+        // opens Eddy with the check on top of it (full-screen when the
+        // system allows, a heads-up otherwise), so passing the check
+        // lands back in Eddy.
         fun show(context: Context, url: String, result: String, onScreen: Boolean) {
             val intent = Intent(context, CloudflareActivity::class.java)
                 .putExtra(EXTRA_URL, url)
@@ -65,14 +68,18 @@ class CloudflareActivity : Activity() {
                 NotificationChannel(CHANNEL_ID, context.getString(R.string.checks_channel), NotificationManager.IMPORTANCE_HIGH)
             )
             val host = android.net.Uri.parse(url).host?.removePrefix("www.") ?: url
+            val open = Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_CHECK_URL, url)
+                .putExtra(MainActivity.EXTRA_CHECK_RESULT, result)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val pending = PendingIntent.getActivity(context, NOTIFICATION_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(context.getString(R.string.check_needed, host))
                 .setContentText(context.getString(R.string.check_tap))
                 .setAutoCancel(true)
-                .setContentIntent(
-                    PendingIntent.getActivity(context, NOTIFICATION_ID, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                )
+                .setContentIntent(pending)
+                .setFullScreenIntent(pending, true)
                 .build()
             manager.notify(NOTIFICATION_ID, notification)
         }

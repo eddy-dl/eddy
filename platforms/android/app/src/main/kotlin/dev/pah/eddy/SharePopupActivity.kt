@@ -3,6 +3,7 @@ package dev.pah.eddy
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -47,9 +48,17 @@ class SharePopupActivity : GameActivity() {
         window.navigationBarColor = Color.TRANSPARENT
         window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        // A transparent window background, so Android can blur behind it.
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            window.attributes = window.attributes.apply { blurBehindRadius = dp(24) }
+            window.attributes = window.attributes.apply {
+                blurBehindRadius = dp(24)
+                format = PixelFormat.TRANSLUCENT
+            }
+            EddyNative.logLine(
+                "share popup: cross-window blur supported=" + windowManager.isCrossWindowBlurEnabled
+            )
             // Blur can be off (battery saver, some devices): dim more then.
             windowManager.addCrossWindowBlurEnabledListener(mainExecutor, blurListener)
         } else {
@@ -76,7 +85,18 @@ class SharePopupActivity : GameActivity() {
     private val blurListener = java.util.function.Consumer<Boolean> { setDim(it) }
 
     private fun setDim(blurEnabled: Boolean) {
+        EddyNative.logLine("share popup: blur behind enabled=$blurEnabled")
         window.attributes = window.attributes.apply { dimAmount = if (blurEnabled) 0.3f else 0.5f }
+    }
+
+    // Re-apply the blur when the window gains focus: GameActivity's surface
+    // setup can reset window attributes while starting.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            window.attributes = window.attributes.apply { blurBehindRadius = dp(24) }
+        }
     }
 
     // A see-through surface, so the window shows what's behind it above

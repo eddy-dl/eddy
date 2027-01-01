@@ -217,9 +217,13 @@ async fn browser_text(url: &str, host: &str) -> Result<String, String> {
             "page" => return Ok(html.to_string()),
             "check" if !checked => {
                 checked = true;
+                log::warn!("background browser: {url}: a check that wants the user; asking for it");
                 pass_check(url, host, SystemTime::now()).await?;
             }
-            "check" => return Err(CHALLENGE.to_string()),
+            "check" => {
+                log::warn!("background browser: {url}: still a check after passing it");
+                return Err(CHALLENGE.to_string());
+            }
             _ => {
                 let why = state.trim_start_matches("error").trim();
                 if attempt >= ATTEMPTS {
@@ -413,6 +417,12 @@ fn challenge(status: u16, body: &str) -> Option<&'static str> {
 /// sites whose chapter lists come from one (Wuxiaworld's gRPC-web). Returns
 /// the answer's bytes.
 pub async fn post(url: &str, content_type: &str, extra: &[(&str, &str)], body: Vec<u8>) -> Result<Vec<u8>, String> {
+    // A site's ajax behind its bot check (Madara's chapter endpoint):
+    // a passed check's cookies and user agent go with it, as they do
+    // for pages (see text) and pictures (bytes).
+    let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+    let pass = clearance(&host);
+    let user_agent = pass.as_ref().map_or(USER_AGENT, |p| p.user_agent.as_str());
     let mut wait = Duration::from_secs(2);
     for attempt in 1..=ATTEMPTS {
         let response = {
@@ -425,9 +435,14 @@ pub async fn post(url: &str, content_type: &str, extra: &[(&str, &str)], body: V
             }
             let mut request = crate::extractors::http::client()
                 .post(url)
-                .header("User-Agent", USER_AGENT)
+                .header("User-Agent", user_agent)
                 .header("Content-Type", content_type)
                 .body(body.clone());
+            if let Some(pass) = &pass
+                && !extra.iter().any(|(name, _)| name.eq_ignore_ascii_case("cookie"))
+            {
+                request = request.header("Cookie", pass.cookies.header());
+            }
             for (name, value) in extra {
                 request = request.header(*name, *value);
             }

@@ -295,7 +295,11 @@ object PageFetcher {
         } catch (e: Exception) {
             Log.w(TAG, "couldn't hand the page over", e)
         }
-        web?.stopLoading()
+        // A check page stays in the WebView: the next ask (after Rust has
+        // had the user pass it in CloudflareActivity) would reuse that
+        // page and meet the check again, so the WebView goes and the
+        // next ask loads fresh, with the pass's cookies.
+        if (text == "check") discard() else web?.stopLoading()
         next(context)
     }
 

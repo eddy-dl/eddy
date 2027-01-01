@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static launcher shortcuts. The stateful download actions
+     (Start/Pause/Stop all, Exit) are dynamic, see Shortcuts.kt. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="add_links"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add"
+        android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent
+            android:action="dev.pah.eddy.action.ADD"
+            android:targetPackage="dev.pah.eddy"
+            android:targetClass="dev.pah.eddy.AddPopupActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="raw_link"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_raw"
+        android:shortcutShortLabel="@string/shortcut_raw_link"
+        android:shortcutLongLabel="@string/shortcut_raw_link_long">
+        <intent
+            android:action="dev.pah.eddy.action.RAW_LINK"
+            android:targetPackage="dev.pah.eddy"
+            android:targetClass="dev.pah.eddy.ShortcutActionActivity" />
+    </shortcut>
+
+</shortcuts>
