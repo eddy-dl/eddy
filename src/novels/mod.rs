@@ -9,10 +9,14 @@ pub mod fetch;
 pub mod ao3;
 pub mod fanfiction;
 pub mod images;
+pub mod lightnovelwp;
+pub mod madara;
+pub mod scribblehub;
 pub mod novelbin;
 pub mod ranobes;
 pub mod royalroad;
 pub mod wattpad;
+pub mod wasm_plugin;
 pub mod wuxiaworld;
 pub mod xenforo;
 
@@ -51,6 +55,9 @@ pub enum Site {
     NovelPing,
     NovelBin,
     Ranobes,
+    Madara,
+    LightNovelWp,
+    ScribbleHub,
 }
 
 impl Site {
@@ -67,6 +74,9 @@ impl Site {
             Site::NovelPing => "NovelPing",
             Site::NovelBin => "NovelBin",
             Site::Ranobes => "Ranobes",
+            Site::Madara => "Madara",
+            Site::LightNovelWp => "LightNovelWP",
+            Site::ScribbleHub => "Scribble Hub",
         }
     }
 
@@ -84,6 +94,9 @@ impl Site {
             Site::NovelPing => "novelping",
             Site::NovelBin => "novelbin",
             Site::Ranobes => "ranobes",
+            Site::Madara => "madara",
+            Site::LightNovelWp => "lightnovelwp",
+            Site::ScribbleHub => "scribblehub",
         }
     }
 }
@@ -101,7 +114,7 @@ pub fn site_for(url: &str) -> Option<Site> {
     } else if ranobes::is_book_url(url) {
         Some(Site::Ranobes)
     } else {
-        xenforo::site_for(url).or_else(|| fanfiction::site_for(url)).or_else(|| novelbin::site_for(url))
+        xenforo::site_for(url).or_else(|| fanfiction::site_for(url)).or_else(|| novelbin::site_for(url)).or_else(|| madara::site_for(url)).or_else(|| lightnovelwp::site_for(url)).or_else(|| scribblehub::site_for(url))
     }
 }
 
@@ -195,6 +208,23 @@ pub async fn book(url: &str) -> Result<Book, String> {
         Site::Wuxiaworld => wuxiaworld::book(url).await,
         Site::NovelPing | Site::NovelBin => novelbin::book(url).await,
         Site::Ranobes => ranobes::book(url).await,
+        Site::Madara => madara::book(url).await,
+        Site::LightNovelWp => lightnovelwp::book(url).await,
+        Site::ScribbleHub => scribblehub::book(url).await,
+    }
+}
+
+/// A chapter's cached reading: just its fetch, so "is it there" checks
+/// (the progress count) and the fetch itself agree — a file that won't
+/// parse counts as not there, not as cached.
+fn cached_chapter(cache: &Path) -> Option<CachedChapter> {
+    let text = std::fs::read_to_string(cache).ok()?;
+    match serde_json::from_str::<CachedChapter>(&text) {
+        Ok(cached) => Some(cached),
+        Err(e) => {
+            log::warn!(target: "books", "chapter cache {} is unreadable ({e}); fetching it again", cache.display());
+            None
+        }
     }
 }
 
@@ -203,7 +233,7 @@ pub async fn book(url: &str) -> Result<Book, String> {
 /// chapters).
 async fn chapter(book: &Book, chapter: &ChapterRef, options: &NovelOptions) -> Result<String, String> {
     let cache = cache_file(book, chapter);
-    let raw = match std::fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str::<CachedChapter>(&s).ok()) {
+    let raw = match read_cached_chapter(book, chapter) {
         Some(cached) => cached,
         None => {
             let raw = match book.site {
@@ -215,6 +245,9 @@ async fn chapter(book: &Book, chapter: &ChapterRef, options: &NovelOptions) -> R
                 Site::Wuxiaworld => wuxiaworld::chapter(&chapter.url).await?,
                 Site::NovelPing | Site::NovelBin => novelbin::chapter(&chapter.url).await?,
                 Site::Ranobes => ranobes::chapter(&chapter.url).await?,
+                Site::Madara => madara::chapter(&chapter.url).await?,
+                Site::LightNovelWp => lightnovelwp::chapter(&chapter.url).await?,
+                Site::ScribbleHub => scribblehub::chapter(&chapter.url).await?,
             };
             let cached = CachedChapter { body: raw.body, notes: raw.notes, hidden_classes: raw.hidden_classes };
             // Kept atomically (beside it, then renamed over): a write cut
@@ -351,11 +384,79 @@ pub fn make_cover_thumb(site: Site, id: &str) {
     }
 }
 
-fn cache_file(book: &Book, chapter: &ChapterRef) -> PathBuf {
+/// The stable key a chapter's cache file is named for: its id where the
+/// site has one (which survives a title/slug change, Royal Road's URLs
+/// carry the title), else its URL.
+fn chapter_key(chapter: &ChapterRef) -> String {
+    if let Some((_, id)) = chapter.url.split_once("#post-") {
+        return format!("post-{id}");
+    }
+    for marker in ["/chapter/", "/chapters/"] {
+        if let Some((_, rest)) = chapter.url.split_once(marker) {
+            let id = rest.split('/').next().unwrap_or_default();
+            if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+                return format!("chapter-{id}");
+            }
+        }
+    }
+    if let Some(stem) = chapter.url.rsplit('/').next().and_then(|s| s.strip_suffix(".html")) {
+        let id = stem.rsplit('-').next().unwrap_or_default();
+        if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+            return format!("chapter-{id}");
+        }
+    }
+    chapter.url.clone()
+}
+
+fn cache_name(key: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    chapter.url.hash(&mut hasher);
-    cache_dir(book).join(format!("{:016x}.json", hasher.finish()))
+    key.hash(&mut hasher);
+    format!("{:016x}.json", hasher.finish())
+}
+
+fn cache_file(book: &Book, chapter: &ChapterRef) -> PathBuf {
+    cache_dir(book).join(cache_name(&chapter_key(chapter)))
+}
+
+/// The file a chapter was cached under before stable chapter ids: named
+/// for its whole URL.
+fn legacy_cache_file(book: &Book, chapter: &ChapterRef) -> PathBuf {
+    cache_dir(book).join(cache_name(&chapter.url))
+}
+
+/// A chapter's cached reading, adopting a pre-stable-id cache file the
+/// first time it's seen: copied to the stable name, so a later title
+/// change (a new slug in the URL) still finds it.
+fn read_cached_chapter(book: &Book, chapter: &ChapterRef) -> Option<CachedChapter> {
+    let cache = cache_file(book, chapter);
+    if let Some(cached) = cached_chapter(&cache) {
+        return Some(cached);
+    }
+    let legacy = legacy_cache_file(book, chapter);
+    if legacy == cache {
+        return None;
+    }
+    let cached = cached_chapter(&legacy)?;
+    promote_legacy_cache(&legacy, &cache);
+    Some(cached)
+}
+
+fn promote_legacy_cache(legacy: &Path, cache: &Path) {
+    let Some(dir) = cache.parent() else { return };
+    static COPIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = cache.with_extension(format!(
+        "tmp-{}-{}",
+        std::process::id(),
+        COPIES.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    ));
+    if let Err(e) = std::fs::create_dir_all(dir)
+        .and_then(|_| std::fs::copy(legacy, &tmp).map(|_| ()))
+        .and_then(|_| std::fs::rename(&tmp, cache))
+    {
+        log::warn!(target: "books", "couldn't adopt the chapter cache {} as {}: {e}", legacy.display(), cache.display());
+        let _ = std::fs::remove_file(&tmp);
+    }
 }
 
 /// The chapters `options` picks (one by one, else its range), locked ones
@@ -412,11 +513,11 @@ pub async fn download(
     let total = chapters.len();
     // Chapters saved before (in the cache) count from the start, so a book
     // carried on with shows what it has straight away.
-    let mut done = chapters.iter().filter(|c| cache_file(&book, c).exists()).count();
+    let mut done = chapters.iter().filter(|c| read_cached_chapter(&book, c).is_some()).count();
     progress(done, total);
     let mut texts = Vec::with_capacity(total);
     for c in &chapters {
-        let cached = cache_file(&book, c).exists();
+        let cached = read_cached_chapter(&book, c).is_some();
         texts.push((*c, chapter(&book, c, options).await?));
         if !cached {
             done += 1;
