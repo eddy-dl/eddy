@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- A site's browser check while Eddy is in the background opens Eddy
+         with the check on top (heads-up until the user allows full-screen
+         notifications for Eddy in Settings, Android 14+). -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Saving downloads by path. Android 11+: anywhere with "All files access"
          (Download/ and Documents/ need nothing). Older: the storage permission. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
@@ -54,8 +58,22 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Long-press the icon: static Add / Raw link shortcuts;
+                 the stateful Start/Pause/Stop/Exit ones are published
+                 by Shortcuts.kt. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
-        <activity 
+        <!-- Performs a launcher shortcut without opening the app's window. -->
+        <activity
+            android:name=".ShortcutActionActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Eddy.Transparent" />
+        <activity
             android:name=".FolderPickerActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:exported="false" />
@@ -128,6 +146,22 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:exported="false">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="eddy" />
+        </activity>
+        <!-- The launcher "Add" shortcut's standalone popup: the add-links
+             sheet over whatever is on screen, in its own process like the
+             share popup. Exported so the launcher can start it. -->
+        <activity
+            android:name=".AddPopupActivity"
+            android:process=":popup"
+            android:theme="@style/Theme.Eddy.Popup"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|density|uiMode"
+            android:windowSoftInputMode="adjustNothing"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:exported="true">
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="eddy" />

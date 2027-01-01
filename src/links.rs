@@ -51,7 +51,13 @@ where
     links.set_ytdlp_available(crate::platform::ytdlp_ready());
 
     links.on_process_text(|text, spaces| {
-        extract_links_with(&text, spaces).iter().for_each(|url| {
+        let urls = extract_links_with(&text, spaces);
+        if urls.is_empty() {
+            log::warn!("no links found in pasted text");
+            crate::platform::show_toast("No links found");
+            return;
+        }
+        urls.iter().for_each(|url| {
             add_url(url, true);
         });
     });
