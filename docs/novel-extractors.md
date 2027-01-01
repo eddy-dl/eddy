@@ -6,7 +6,7 @@ browser, but inside Eddy's link checks and downloads.
 
 Status: Royal Road, AO3, Wattpad, Sufficient Velocity, SpaceBattles,
 FanFiction.net, FictionPress, Wuxiaworld, NovelPing, NovelBin and Ranobes
-implemented (engine, preview, download, Books settings, library and
+implemented natively (engine, preview, download, Books settings, library and
 updates). SpaceBattles, FanFiction.net, FictionPress, NovelBin and Ranobes
 are behind Cloudflare's browser check (a 403 "Just a moment" page), passed
 in a WebView (CloudflareActivity; on desktop and iOS, the webview helper);
@@ -15,8 +15,15 @@ at one every 8 s, as they block faster readers.
 When a site still turns Eddy's own requests away after the WebView passed
 (Cloudflare judges the connection, not just the cookies), its pages are
 loaded for 30 minutes in an unseen WebView (PageFetcher) and their HTML used.
-Scribble Hub and Webnovel are left for later; NovelUpdates only links to
-translators' own sites.
+
+Template families ported as WASM plugins (parse-only cores in
+`eddy-dl/eddy-plugins`, WASM-first with native-core fallback): **Madara**
+(71 hosts), **LightNovelWP** (~29 hosts), **ScribbleHub** (1 host). The
+rolling port plan and backlog live in `docs/novel-extensions-plan.md`.
+
+Still to port/decide: Webnovel (API + coin-locked chapters, public only),
+Baka-Tsuki, and the LNReader long tail (see the plan). NovelUpdates only
+links to translators' own sites.
 
 ## What WebToEpub does, and what carries over
 
@@ -240,13 +247,17 @@ Sites change their markup often, so these are what tell us a parser broke.
 ## First sites
 
 1. **Royal Road**: checked above.
-2. **Scribble Hub**: similar, with a paged chapter list (AJAX).
+2. **Scribble Hub**: similar, with a paged chapter list (AJAX). (done, as
+   a WASM plugin family)
 3. **AO3**: offers its own EPUB per work, so the "extractor" just finds
-   that link.
-4. **Wattpad**: JSON API for parts.
+   that link. (done)
+4. **Wattpad**: JSON API for parts. (done)
 
-Later: Webnovel/NovelUpdates-listed translation sites, FanFiction.net
-(hard Cloudflare; probably "only opens in a browser").
+Later (rolling): template families from the LNReader catalogue, ported as
+WASM plugin cores — see `docs/novel-extensions-plan.md` for the backlog
+and the per-family checklist. Webnovel/NovelUpdates-listed translation
+sites remain case-by-case; NovelUpdates only links to translators' own
+sites.
 
 ## Rules
 
@@ -260,22 +271,8 @@ Later: Webnovel/NovelUpdates-listed translation sites, FanFiction.net
 - EPUB only to start.
 - Eddy keeps a library of saved books, and updates them with new
   chapters.
-
-## Open question: where books live in the app
-
-Getting a book in is the same either way: a novel link shared or pasted
-goes through the preview like any other link. The question is where saved
-books show up, so they can be updated.
-
-- **A. In the downloads list.** A book is a finished download with a book
-  icon. Tapping it opens the EPUB; its menu (or the selection actions)
-  gets "Check for new chapters". Nothing new to learn, but books sit among
-  videos and files, and checking every book at once has no obvious place.
-- **B. A Books tab.** Its own tab next to the download lists: covers,
-  titles, "12 new chapters" badges, "Update all", per-book settings. The
-  clearest for a reading library, but a new screen to build and a fourth
-  tab.
-- **C. Both, in steps.** A first, since it needs no new screen; B later if
-  the library grows past a handful of books.
-
-Recommendation: C.
+- Books live in a Books tab (covers, update badges, per-book update /
+  remove), and also appear as finished downloads. New template families
+  ship as WASM plugins (parse-only cores, host does fetch/clean/pack) so a
+  site markup fix can land without an app update; the app keeps a bundled
+  WASM and a native core as fallback.

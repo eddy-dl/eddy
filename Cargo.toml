@@ -72,8 +72,13 @@ tokio = { version = "1.30", features = ["rt-multi-thread", "macros", "time", "sy
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 url = "2"
-wasmi = "2"
-eddy-novel-cores = { git = "https://github.com/eddy-dl/eddy-plugins" }
+# portable-dispatch: the default tail-call backend relies on LLVM sibling
+# calls; under our release profile (opt-level "z" + fat LTO + panic=abort)
+# x86_64 CI overflowed the native stack when those calls weren't performed.
+# The portable loop backend keeps native frames bounded; parsing is cheap
+# enough that the interpreter speed difference doesn't matter.
+wasmi = { version = "2", features = ["portable-dispatch"] }
+eddy-novel-cores = { git = "https://github.com/eddy-dl/eddy-plugins", rev = "565579135926fa4414124ab9a68cbbb4dafdc5c7" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
