@@ -59,6 +59,12 @@ fn android_main(app: AndroidApp) {
         return;
     }
 
+    if platform::is_add_popup() {
+        run_add_popup();
+        platform::deinit();
+        return;
+    }
+
     let ui = match DownloaderApp::new() {
         Ok(ui) => ui,
         Err(e) => {
@@ -273,6 +279,11 @@ fn run_share_popup() {
     preferences::apply_font(&ui.global::<ThemeSettings>());
     preferences::load_theme(&ui);
     preferences::apply_download_defaults(&ui.global::<AppSettings>());
+    // The main app's loader (which sets this) doesn't run in this process.
+    let app_settings = ui.global::<AppSettings>();
+    app_settings.set_dialog_blur(
+        platform::get_pref("dialog_blur", "true").ok().is_none_or(|v| v != "false"),
+    );
     folders::install(&ui);
     ui.set_mode(mode);
     links::install(&ui);
@@ -296,5 +307,42 @@ fn run_share_popup() {
 
     if let Err(e) = ui.run() {
         log::error!("Share popup failed: {:?}", e);
+    }
+}
+
+/// The launcher shortcut's standalone "Add" popup: the add-links sheet
+/// over whatever is on screen, in its own process. Processing links
+/// flips to the share popup's preview; dealing with them all closes it,
+/// as does Cancel. Anything left stays pending in the main app.
+#[cfg(target_os = "android")]
+fn run_add_popup() {
+    let ui = match AddPopupApp::new() {
+        Ok(ui) => ui,
+        Err(e) => {
+            log::error!("Failed to create the add popup: {:?}", e);
+            platform::finish_activity();
+            return;
+        }
+    };
+    preferences::apply_font(&ui.global::<ThemeSettings>());
+    preferences::load_theme(&ui);
+    preferences::apply_download_defaults(&ui.global::<AppSettings>());
+    // The main app's loader (which sets this) doesn't run in this process.
+    let app_settings = ui.global::<AppSettings>();
+    app_settings.set_dialog_blur(
+        platform::get_pref("dialog_blur", "true").ok().is_none_or(|v| v != "false"),
+    );
+    folders::install(&ui);
+    links::install(&ui);
+
+    let close = || {
+        platform::finish_activity();
+        let _ = slint::quit_event_loop();
+    };
+    links::on_empty(close);
+    ui.on_close_requested(close);
+
+    if let Err(e) = ui.run() {
+        log::error!("Add popup failed: {:?}", e);
     }
 }
