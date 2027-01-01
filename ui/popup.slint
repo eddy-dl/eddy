@@ -5,6 +5,7 @@ import { LinkPreviewSheet } from "components/LinkPreviewSheet.slint";
 import { QuickDownloadSheet } from "components/QuickDownloadSheet.slint";
 import { FolderBrowser } from "globals/FolderBrowser.slint";
 import { FolderBrowserSheet } from "components/FolderBrowserSheet.slint";
+import { AddLinksSheet } from "components/AddLinksSheet.slint";
 
 // The share popup on Android: a sheet at the bottom of the screen, over
 // whatever app the links were shared from. The window covers the whole
@@ -85,6 +86,121 @@ export component PreviewApp inherits Window {
 
             preview := LinkPreviewSheet {
                 visible: root.mode == 2 && Links.pending.length > 0;
+                window_width: root.width;
+                window_height: root.height;
+                y: 0;
+                width: parent.width;
+                height: root.preview_height;
+                drop-shadow-blur: 0px;
+                link: Links.pending.length > 0 ? Links.pending[0] : { id: -1 };
+                position: 1;
+                total: Links.pending.length;
+                available_height: root.preview_height;
+                skip => { Links.skip(self.link.id); }
+                download(backend, format, filename, options) => { Links.start(self.link.id, backend, format, filename, options); }
+            }
+        }
+    }
+
+    // Eddy's own folder browser, over the whole window (see folders.rs).
+    if FolderBrowser.open: FolderBrowserSheet {
+        width: 100%;
+        height: 100%;
+        safe_top: root.safe-area-insets.top;
+        safe_bottom: root.safe-area-insets.bottom;
+        keyboard: root.virtual-keyboard-size.height > 0 ? root.height - root.virtual-keyboard-position.y : 0px;
+    }
+}
+
+// The launcher's "Add" shortcut: Eddy's own popup over whatever is on
+// screen, with the add-links sheet in it. Processing the text flips it
+// to the same preview the share popup shows; dealing with them all
+// closes it (links::on_empty). It runs in its own process like the
+// share popup, and the window is see-through above the sheet.
+export component AddPopupApp inherits Window {
+    default-font-family: ThemeSettings.font_family;
+    icon: @image-url("icons/logo.svg");
+
+    // Close the popup (links not dealt with stay pending).
+    callback close_requested();
+
+    title: "Eddy";
+    background: transparent;
+    preferred-width: 420px;
+
+    in-out property <string> add_text;
+    // Processing has handed links over: the preview replaces the sheet.
+    private property <bool> previewing: Links.pending.length > 0;
+
+    // The preview sheet's height, as PreviewApp's.
+    private property <length> sheet_height: Math.min(
+        preview.content_height + root.safe-area-insets.bottom, root.height * 0.85);
+    private property <length> preview_height: Math.max(0px, root.sheet_height - root.safe-area-insets.bottom);
+    // Where the add sheet's bottom edge goes: above the keyboard while
+    // it's up, else above the navigation bar.
+    property <length> keyboard_top: root.virtual-keyboard-size.height > 0
+        ? root.virtual-keyboard-position.y : root.height;
+
+    init => {
+        ThemeSettings.system_is_dark = Palette.color-scheme == ColorScheme.dark;
+        scope.focus();
+        add.focus_input();
+    }
+
+    scope := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Back || event.text == Key.Escape) {
+                if (FolderBrowser.open) {
+                    FolderBrowser.cancel();
+                    return accept;
+                }
+                root.close_requested();
+                return accept;
+            }
+            return reject;
+        }
+
+        width: 100%;
+        height: 100%;
+
+        // Tapping the see-through part above the sheet closes the popup.
+        TouchArea {
+            clicked => { root.close_requested(); }
+        }
+
+        add_box := Rectangle {
+            visible: !root.previewing;
+            height: add.height + 24px;
+            y: Math.min(root.keyboard_top - 12px,
+                root.height - Math.max(12px, root.safe-area-insets.bottom)) - self.height;
+            width: 100%;
+
+            add := AddLinksSheet {
+                text <=> root.add_text;
+                width: Math.min(480px, parent.width - 24px);
+                x: (parent.width - self.width) / 2;
+                y: 12px;
+
+                cancel => { root.close_requested(); }
+                // The text stays: with nothing found it can be fixed and
+                // processed again (Rust toasts that), and past the flip
+                // to the preview it is never seen again.
+                process => { Links.process_text(root.add_text, add.spaces); }
+            }
+        }
+
+        preview_sheet := Rectangle {
+            visible: root.previewing;
+            y: root.height - root.sheet_height;
+            width: 100%;
+            height: root.sheet_height;
+            background: ThemeSettings.surface;
+
+            // Taps on the sheet's empty parts stay in the sheet.
+            TouchArea {}
+
+            preview := LinkPreviewSheet {
+                visible: Links.pending.length > 0;
                 window_width: root.width;
                 window_height: root.height;
                 y: 0;
