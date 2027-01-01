@@ -64,11 +64,15 @@ export global AppSettings {
     callback update_install();
     callback update_open_page();
     callback update_settings_changed();
-    in property <string> slint_version: "1.18.1";
+    in property <string> slint_version: "1.19.1";
     callback open_url(string);
     in-out property <bool> bottom_navigation_bar: true;
     // Icon-only tab bar under the header instead of the bottom bar.
     in-out property <bool> top_navigation_bar: false;
+    // Settings → Appearance: dialog scrims blur what's behind them
+    // (Slint 1.19's backdrop-blur; Skia only, and it costs a redraw
+    // blur each frame the dialog is up).
+    in-out property <bool> dialog_blur: true;
     // The Downloading tab's icon moves while something downloads (off: it
     // rests, and the window isn't redrawn for it).
     in-out property <bool> animate_downloading_tab: true;

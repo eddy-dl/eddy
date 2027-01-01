@@ -567,16 +567,23 @@ jobs:
 
       # Its default package list still includes "tools", which the SDK no
       # longer has. android-36 for the Rust library (as built locally), 35
-      # for Gradle's compileSdk.
+      # for Gradle's compileSdk. The NDK is pinned to r30: Slint 1.19's
+      # prebuilt Skia binaries need its libc++ (see ndkVersion in
+      # platforms/android/app/build.gradle.kts).
       - name: Set up SDK and Install Android Platform
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-36 platforms;android-35"
+          packages: "platform-tools platforms;android-36 platforms;android-35 ndk;30.0.16248370"
 
+      # Without -z defs, an undefined symbol only fails when the app loads
+      # the library (an older NDK's libc++ missing Skia's symbols).
       - name: Build Rust library (arm64-v8a release)
         env:
           ANDROID_PLATFORM: android-36
           ANDROID_JAR: ${{ env.ANDROID_HOME }}/platforms/android-36/android.jar
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+          RUSTFLAGS: -C link-arg=-Wl,-z,defs
           # The Slint backend's build script uses it to build its Java helper
           # (it says when it isn't set, and takes 35.0.0).
           ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
@@ -589,10 +596,13 @@ jobs:
         env:
           ANDROID_PLATFORM: android-36
           ANDROID_JAR: ${{ env.ANDROID_HOME }}/platforms/android-36/android.jar
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+          RUSTFLAGS: -C link-arg=-Wl,-z,defs
           # The Slint backend's build script uses it to build its Java helper
           # (it says when it isn't set, and takes 35.0.0).
           ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
-          FORCE_SKIA_BUILD: 1 
+          FORCE_SKIA_BUILD: 1
         run: cargo ndk -t armeabi-v7a -P 26 build --lib --release
 
       # Whether the compiles came from sccache, and how many of its writes
