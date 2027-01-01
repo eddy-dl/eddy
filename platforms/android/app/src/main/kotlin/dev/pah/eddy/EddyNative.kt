@@ -34,6 +34,22 @@ object EddyNative {
     // running or queued download.
     @JvmStatic external fun controlDownloads(action: Int)
 
+    // Launcher shortcuts: resume every stopped download, and how many are.
+    @JvmStatic external fun resumeAll()
+    @JvmStatic external fun stoppedDownloads(): Int
+
+    // Launcher shortcut "Add": open the Add-links sheet in the UI.
+    @JvmStatic external fun openAddLinks()
+
+    // Launcher shortcut "Raw link": the first link extracted from text
+    // (the clipboard), or null when the text holds none.
+    @JvmStatic external fun extractLink(text: String): String?
+
+    // A diagnostic line from Kotlin into app.log (with the WARNs Rust
+    // writes there): what a shortcut was tapped as, whether the system
+    // lets a window blur what's behind it, and the like.
+    @JvmStatic external fun logLine(message: String)
+
     // Downloads still running or queued.
     // The app's or the share popup's screen is going for good: stops the
     // link checks it started (downloads go on).
@@ -41,9 +57,13 @@ object EddyNative {
 
     @JvmStatic external fun activeDownloads(): Int
 
-    // For the notification: "count\tfirst name\tprogress" (progress in
-    // thousandths, -1 when unknown). Null if Rust couldn't make the string
-    // (it logs why).
+    // Books still being checked for new chapters (or waiting for a
+    // check): the service keeps going for them, like a download.
+    @JvmStatic external fun bookChecks(): Int
+
+    // For the notification: "count\tfirst name\tprogress\ttype\tbooks
+    // checking" (progress in thousandths, -1 when unknown). Null if Rust
+    // couldn't make the string (it logs why).
     @JvmStatic external fun status(): String?
 
     // Downloads that ended since the last call, one per line:

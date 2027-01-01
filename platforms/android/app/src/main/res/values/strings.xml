@@ -25,6 +25,17 @@
     <string name="exit">Exit</string>
     <string name="retry">Retry</string>
     <string name="cancel_all">Cancel all</string>
+    <!-- Launcher long-press shortcuts. -->
+    <string name="shortcut_add">Add</string>
+    <string name="shortcut_add_long">Add links</string>
+    <string name="shortcut_raw_link">Raw link</string>
+    <string name="shortcut_raw_link_long">Extract a link from the clipboard</string>
+    <string name="shortcut_start_all">Start all</string>
+    <string name="stop_all">Stop all</string>
+    <string name="shortcut_started_all">Resuming all downloads</string>
+    <string name="shortcut_paused_all">Pausing all downloads</string>
+    <string name="shortcut_stopped_all">Stopping all downloads</string>
+    <string name="shortcut_raw_choose">Open the extracted link as…</string>
     <string name="downloaded_name">Downloaded %s</string>
     <string name="download_failed_name">Download failed: %s</string>
     <string name="cant_open_file">Couldn\'t open the file</string>

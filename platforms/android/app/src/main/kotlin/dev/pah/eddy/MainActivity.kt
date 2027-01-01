@@ -23,6 +23,13 @@ class MainActivity : GameActivity() {
         // A download to open (its record's id), from its "Downloaded"
         // notification.
         const val EXTRA_OPEN_DOWNLOAD = "open_download"
+        // A site's browser check to pass (CloudflareActivity's url and
+        // result file), from its notification: Eddy opens with the check
+        // on top of it.
+        const val EXTRA_CHECK_URL = "check_url"
+        const val EXTRA_CHECK_RESULT = "check_result"
+        // The launcher's static "Add" shortcut (res/xml/shortcuts.xml).
+        const val ACTION_ADD = "dev.pah.eddy.action.ADD"
 
         init {
             System.loadLibrary("eddy")
@@ -56,6 +63,8 @@ class MainActivity : GameActivity() {
         DownloadService.mainActivity = java.lang.ref.WeakReference(this)
         DownloadService.ping(this)
         openDownloadFrom(intent)
+        openCheckFrom(intent)
+        handleShortcutAction(intent)
     }
 
     // Opened again (it's single-task) from a "Downloaded" notification.
@@ -63,6 +72,37 @@ class MainActivity : GameActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openDownloadFrom(intent)
+        openCheckFrom(intent)
+        handleShortcutAction(intent)
+    }
+
+    // The launcher's "Add" shortcut: open the Add-links sheet once the UI
+    // is up (Rust keeps the request until then). Asked again from
+    // onResume, and consumed once, so a later resume doesn't reopen it.
+    private fun handleShortcutAction(intent: Intent?) {
+        val action = intent?.action
+        if (action != null && action != Intent.ACTION_MAIN) {
+            EddyNative.logLine("main intent action=$action")
+        }
+        if (action == ACTION_ADD) {
+            EddyNative.openAddLinks()
+            intent?.action = Intent.ACTION_MAIN
+        }
+    }
+
+    // A browser check's notification, which opens Eddy: the check goes
+    // on top of it, so passing it lands back here. Once (the extras go,
+    // so a recreated activity doesn't open it again).
+    private fun openCheckFrom(intent: Intent?) {
+        val url = intent?.getStringExtra(EXTRA_CHECK_URL) ?: return
+        val result = intent.getStringExtra(EXTRA_CHECK_RESULT)
+        intent.removeExtra(EXTRA_CHECK_URL)
+        intent.removeExtra(EXTRA_CHECK_RESULT)
+        startActivity(
+            Intent(this, CloudflareActivity::class.java)
+                .putExtra(CloudflareActivity.EXTRA_URL, url)
+                .putExtra(CloudflareActivity.EXTRA_RESULT, result)
+        )
     }
 
     // A "Downloaded" notification's download, opened as its card would be;
