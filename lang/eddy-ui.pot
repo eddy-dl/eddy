@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: eddy-ui\n"
-"POT-Creation-Date: 2026-12-16 08:43+0000\n"
+"POT-Creation-Date: 2026-12-31 17:22+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -70,27 +70,27 @@ msgstr ""
 msgid "Paused"
 msgstr ""
 
-#: ui/app.slint:1273
+#: ui/app.slint:1279
 msgid "Cancel"
 msgstr ""
 
-#: ui/app.slint:1274
+#: ui/app.slint:1280
 msgid "Select all"
 msgstr ""
 
-#: ui/app.slint:1275
+#: ui/app.slint:1281
 msgid "Invert selection"
 msgstr ""
 
-#: ui/app.slint:1359
+#: ui/app.slint:1368
 msgid "Add"
 msgstr ""
 
-#: ui/app.slint:1394
+#: ui/app.slint:1403
 msgid "Add Link(s)"
 msgstr ""
 
-#: ui/app.slint:1424
+#: ui/app.slint:1433
 msgid "Add from file"
 msgstr ""
 
@@ -1150,6 +1150,14 @@ msgstr ""
 
 #: ui/settings/pages/AppearanceSettings.slint:816
 msgid "Its icon moves while something downloads. Off saves battery: the screen isn't redrawn for it."
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:825
+msgid "Blur behind dialogs"
+msgstr ""
+
+#: ui/settings/pages/AppearanceSettings.slint:826
+msgid "Dialogs blur what's behind the dimmed backdrop instead of only dimming it. Off saves battery on weaker devices."
 msgstr ""
 
 #: ui/settings/pages/BookSettings.slint:33

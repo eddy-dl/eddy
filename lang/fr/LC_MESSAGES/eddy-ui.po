@@ -1112,3 +1112,9 @@ msgstr "Monter dans la file"
 
 msgid "Move down in the queue"
 msgstr "Descendre dans la file"
+
+msgid "Blur behind dialogs"
+msgstr "Flouter derrière les dialogues"
+
+msgid "Dialogs blur what's behind the dimmed backdrop instead of only dimming it. Off saves battery on weaker devices."
+msgstr "Les dialogues floutent ce qui se trouve derrière le fond assombri au lieu de seulement l'assombrir. Désactivé économise la batterie sur les appareils moins puissants."

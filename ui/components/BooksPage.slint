@@ -720,6 +720,9 @@ export component BooksPage inherits Rectangle {
     if Library.preview_open: Rectangle {
         width: 100%;
         height: 100%;
+        property <length> blur-amt: AppSettings.dialog_blur ? 8px : 0px;
+        animate blur-amt { duration: 250ms; easing: ease-out-quad; }
+        backdrop-blur: self.blur-amt;
         background: #00000090;
 
         TouchArea {
@@ -750,6 +753,9 @@ export component BooksPage inherits Rectangle {
 
     // The sort sheet, over a dimmed page.
     Rectangle {
+        property <length> blur-amt: AppSettings.dialog_blur && root.sort_open ? 8px : 0px;
+        animate blur-amt { duration: 250ms; easing: ease-out-quad; }
+        backdrop-blur: self.blur-amt;
         background: #00000060;
         opacity: root.sort_open ? 1.0 : 0.0;
         visible: self.opacity > 0;
