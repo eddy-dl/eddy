@@ -1,4 +1,5 @@
 import { ThemeSettings } from "../themes/theme.slint";
+import { AppSettings } from "../globals/AppSettings.slint";
 
 // Backdrop that dismisses on a real tap only: a press that drifted (a swipe
 // or scroll attempt) or was held down doesn't count. Shared by every popup
@@ -48,7 +49,16 @@ export component AnimatedPopup inherits Rectangle {
     private property <bool> open: false;
     private property <duration> anim_duration: 200ms;
 
-    // Dims everything behind the card, fading with it.
+    // Dims everything behind the card, fading with it. With the
+    // Appearance → Dialog blur setting on, what's behind is blurred too
+    // (Slint 1.19's backdrop-blur; Skia/FemtoVG only, other renderers
+    // just dim), its radius fading with the dim so neither pops.
+    property <length> blur-amt: AppSettings.dialog_blur && root.open ? 8px : 0px;
+    animate blur-amt {
+        duration: root.anim_duration;
+        easing: ease-out-quad;
+    }
+    backdrop-blur: self.blur-amt;
     background: root.open ? #00000060 : transparent;
     animate background {
         duration: root.anim_duration;

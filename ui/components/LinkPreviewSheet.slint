@@ -453,8 +453,14 @@ export component LinkPreviewSheet inherits Rectangle {
         // Taps are told from swipes here (see the TouchArea).
         close-policy: PopupClosePolicy.no-auto-close;
 
+        // Blur the sheet/app behind the viewer (Slint 1.19's backdrop blur
+        // samples the scene already drawn). In the share popup the strip
+        // above the sheet is another app, which only Android's
+        // cross-window blur (SharePopupActivity) can blur.
         Rectangle {
-            background: #000000e6;
+            property <length> blur-amt: AppSettings.dialog_blur ? 18px : 0px;
+            backdrop-blur: self.blur-amt;
+            background: #000000a6;
         }
         // A strip of the pictures side by side: it follows the finger, and
         // on release glides to the next one (or back). Only the one shown

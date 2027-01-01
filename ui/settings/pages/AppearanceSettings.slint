@@ -811,11 +811,21 @@ export component AppearanceSettings inherits Rectangle {
 
             SwitchRow {
                 first: false;
-                last: true;
+                last: false;
                 title: @tr("Animated Downloading tab");
                 subtitle: @tr("Its icon moves while something downloads. Off saves battery: the screen isn't redrawn for it.");
                 text_color: root.text_color;
                 checked <=> AppSettings.animate_downloading_tab;
+                toggled => { AppSettings.preferences_changed(); }
+            }
+
+            SwitchRow {
+                first: false;
+                last: true;
+                title: @tr("Blur behind dialogs");
+                subtitle: @tr("Dialogs blur what's behind the dimmed backdrop instead of only dimming it. Off saves battery on weaker devices.");
+                text_color: root.text_color;
+                checked <=> AppSettings.dialog_blur;
                 toggled => { AppSettings.preferences_changed(); }
             }
         }
