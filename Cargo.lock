@@ -2226,7 +2226,7 @@ dependencies = [
 [[package]]
 name = "eddy-novel-cores"
 version = "0.1.0"
-source = "git+https://github.com/eddy-dl/eddy-plugins#565579135926fa4414124ab9a68cbbb4dafdc5c7"
+source = "git+https://github.com/eddy-dl/eddy-plugins?rev=565579135926fa4414124ab9a68cbbb4dafdc5c7#565579135926fa4414124ab9a68cbbb4dafdc5c7"
 dependencies = [
  "lightnovelwp-core",
  "madara-core",
@@ -4498,7 +4498,7 @@ dependencies = [
 [[package]]
 name = "lightnovelwp-core"
 version = "0.1.0"
-source = "git+https://github.com/eddy-dl/eddy-plugins#565579135926fa4414124ab9a68cbbb4dafdc5c7"
+source = "git+https://github.com/eddy-dl/eddy-plugins?rev=565579135926fa4414124ab9a68cbbb4dafdc5c7#565579135926fa4414124ab9a68cbbb4dafdc5c7"
 dependencies = [
  "scraper",
  "serde",
@@ -4655,7 +4655,7 @@ dependencies = [
 [[package]]
 name = "madara-core"
 version = "0.1.0"
-source = "git+https://github.com/eddy-dl/eddy-plugins#565579135926fa4414124ab9a68cbbb4dafdc5c7"
+source = "git+https://github.com/eddy-dl/eddy-plugins?rev=565579135926fa4414124ab9a68cbbb4dafdc5c7#565579135926fa4414124ab9a68cbbb4dafdc5c7"
 dependencies = [
  "scraper",
  "serde",
@@ -7086,7 +7086,7 @@ dependencies = [
 [[package]]
 name = "scribblehub-core"
 version = "0.1.0"
-source = "git+https://github.com/eddy-dl/eddy-plugins#565579135926fa4414124ab9a68cbbb4dafdc5c7"
+source = "git+https://github.com/eddy-dl/eddy-plugins?rev=565579135926fa4414124ab9a68cbbb4dafdc5c7#565579135926fa4414124ab9a68cbbb4dafdc5c7"
 dependencies = [
  "scraper",
  "serde",
