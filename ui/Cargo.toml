@@ -12,7 +12,7 @@ license = "GPL-3.0-or-later"
 path = "lib.rs"
 
 [dependencies]
-slint = { version = "1.18.1" }
+slint = { version = "1.19.1" }
 
 [build-dependencies]
-slint-build = { version = "1.18.1" }
+slint-build = { version = "1.19.1" }

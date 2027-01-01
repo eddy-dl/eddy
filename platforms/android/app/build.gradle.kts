@@ -37,6 +37,11 @@ val cargoVersionCode = if (versionParts.size >= 3) {
 
 android {
     namespace = "dev.pah.eddy"
+    // Slint 1.19's prebuilt Skia binaries (skia-safe 0.157) reference
+    // libc++ symbols (std::__ndk1::__hash_memory) that NDK r29 and older
+    // lack: linked with an older NDK the APK builds but libeddy.so fails
+    // to load at startup. r30 or newer is required (or FORCE_SKIA_BUILD=1).
+    ndkVersion = "30.0.16248370"
     compileSdk = 35
 
         defaultConfig {

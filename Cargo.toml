@@ -64,7 +64,7 @@ scraper = "0.24"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-slint = { version = "1.18.1" }
+slint = { version = "1.19.1" }
 sys-locale = "0.3"
 tokio = { version = "1.30", features = ["rt-multi-thread", "macros", "time", "sync", "fs", "io-util"] }
 # aria2-core reports through tracing; its warnings and errors go to
@@ -72,6 +72,8 @@ tokio = { version = "1.30", features = ["rt-multi-thread", "macros", "time", "sy
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 url = "2"
+wasmi = "2"
+eddy-novel-cores = { git = "https://github.com/eddy-dl/eddy-plugins" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
@@ -82,7 +84,7 @@ notify-rust = "4"
 # The window handle, for Windows' taskbar progress.
 raw-window-handle = "0.6"
 rfd = "0.14"
-slint = { version = "1.18.1", features = ["raw-window-handle-06"] }
+slint = { version = "1.19.1", features = ["raw-window-handle-06"] }
 system-theme = { version = "0.3", default-features = false }
 tar = "0.4"
 webbrowser = "1.0"
@@ -96,14 +98,14 @@ ndk-context = "0.1"
 # aria2-core and the link checks); set up in platform::init. Its Java half comes from Gradle.
 rustls-platform-verifier = "0.7"
 serde_json = "1.0"
-slint = { version = "1.18.1", features = ["backend-android-activity-06"] }
+slint = { version = "1.19.1", features = ["backend-android-activity-06"] }
 
 # Taskbar progress: the Unity launcher entry signal (KDE, Dash to Dock),
 # over the D-Bus library Slint already uses.
 # iOS: Slint's winit backend, drawn with Skia on Metal (Slint's iOS guide).
 [target.'cfg(target_os = "ios")'.dependencies]
 # The window's handle: the browser for bot checks goes in it (platform/ios_webview.rs).
-slint = { version = "1.18.1", features = ["renderer-skia", "raw-window-handle-06"] }
+slint = { version = "1.19.1", features = ["renderer-skia", "raw-window-handle-06"] }
 # The desktop helper's jobs for that browser, run in-process (webview/src/lib.rs).
 eddy-webview = { path = "webview", default-features = false }
 # The window's UIView, for the back swipe's recognizer (platform/ios_back.rs).
@@ -175,7 +177,7 @@ strip = "symbols"
 codegen-units = 1
 panic = "abort"
 
-# Slint 1.18.1's Android backend with the upstream fix that releases the GPU
+# Slint 1.19.1's Android backend with the upstream fix that releases the GPU
 # surface when the window goes, running on GameActivity (see
 # patches/i-slint-backend-game-activity), and touches the system takes over
 # for a gesture (back swipe, home, the notification shade) no longer clicking
